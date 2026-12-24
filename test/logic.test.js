@@ -6,13 +6,31 @@ const G = require("../game.js");
 let n = 0;
 function ok(cond, msg) { assert.ok(cond, msg); n++; }
 
-/* --- Contenido v1.2: 8 monigotes, 8 arenas asociadas --- */
+/* --- Contenido v1.3: 8 monigotes, 8 arenas, sin invisibilidad --- */
+ok(!("invisibilidad" in G.POWERUPS), "la invisibilidad ya no existe como power-up");
+ok(Object.keys(G.POWERUPS).length === 6, "quedan 6 power-ups");
+for (const t of Object.keys(G.POWERUPS)) {
+  ok(G.POWERUPS[t].weight > 0, t + " tiene peso de aparición");
+}
+ok(G.weightedPowerupType(0) === "velocidad", "sorteo ponderado: primer tramo");
+ok(G.weightedPowerupType(0.999) === "perforante", "sorteo ponderado: último tramo");
+for (let i = 0; i < 200; i++) {
+  ok(G.weightedPowerupType(i / 200) !== "invisibilidad", "nunca sale invisibilidad");
+}
+/* Cámara v1.3: vista vertical mayor en horizontal. */
+ok(G.VIEW_W === 1275, "vista de cámara 1275 u (antes 1140)");
+ok(Math.abs(G.viewHeightFor(1920, 1080) - 717.2) < 1, "en 16:9 se ven ~717 u de alto (antes 641)");
+ok(G.viewHeightFor(2400, 1080) > 1140 * 1080 / 2400 * 1.1, "en móvil 20:9 también se ve >10 % más arriba/abajo");
 ok(G.CHARACTERS.length === 8, "8 personajes");
 ok(G.MAPS.length === 8, "8 escenarios");
 for (const ch of G.CHARACTERS) {
   ok(G.mapById(ch.arena), ch.name + " tiene arena asociada");
   ok(G.mapById(ch.arena).charId === ch.id, "la arena de " + ch.name + " lo señala a él");
-  ok(ch.mag >= 3 && ch.regenDelay > 0 && ch.regenRate > 0, ch.name + " tiene cargador y regeneración");
+  ok(ch.mag >= 3 && ch.regenDelay > 0 && ch.regenRate > 0 && ch.fullReload > 0, ch.name + " tiene cargador, regeneración y recarga completa");
+  ok(G.fullReloadTime(ch) > G.firstBulletWait(ch), ch.name + ": recarga completa tarda más que la primera bala parcial");
+  ok(G.emptySustainedDps(ch) < G.burstDps(ch) * 0.6, ch.name + ": DPS vaciando muy por debajo de ráfaga");
+  ok(G.emptySustainedDps(ch) < G.sustainedDps(ch) * 1.1, ch.name + ": vaciar a cero no es siempre óptimo (" +
+    G.emptySustainedDps(ch).toFixed(1) + " vs parcial " + G.sustainedDps(ch).toFixed(1) + ")");
   ok(G.sustainedDps(ch) < G.burstDps(ch) * 0.55, ch.name + ": DPS sostenido muy por debajo del de ráfaga (" +
     G.sustainedDps(ch).toFixed(1) + " vs " + G.burstDps(ch).toFixed(1) + ")");
   ok(ch.spread > 0, ch.name + " tiene dispersión");
@@ -67,7 +85,7 @@ G.S.profile = G.normalizeProfile(null);
 G.S.mode = "solo"; G.S.selChar = 0; G.S.selMap = 0;
 G.startMatch();
 const p = G.S.player;
-ok(G.ARENA_R >= 1300, "arena v1.2 más grande (radio " + G.ARENA_R + ")");
+ok(G.ARENA_R >= 1300, "arena grande (radio " + G.ARENA_R + ")");
 ok(G.S.critters.length >= 12, "hay fauna en la arena (" + G.S.critters.length + ")");
 ok(G.S.flora.length >= 80, "hay vegetación decorativa");
 const spawnD = Math.hypot(p.x - G.S.entities[1].x, p.y - G.S.entities[1].y);
@@ -84,10 +102,24 @@ G.updateAmmo(p, 0.2);
 ok(p.ammo > p.char.mag - 1, "tras la pausa empieza a regenerar");
 G.updateAmmo(p, 10);
 ok(p.ammo === p.char.mag, "regenera hasta llenar, sin pasarse");
-p.ammo = 0.5; p.fireCd = 0;
+p.ammo = 0.5; p.fireCd = 0; p.reloadT = 0;
 ok(!G.shoot(p, 0, 1), "con menos de una bala no se puede disparar");
+/* Vaciar a cero: recarga completa, sin balas hasta el final y de golpe. */
 p.ammo = 1; p.fireCd = 0;
 ok(G.shoot(p, 0, 1) && p.ammo === 0, "dispara la última bala y queda a cero");
+ok(p.reloadT > 0 && Math.abs(p.reloadT - G.fullReloadTime(p.char)) < 0.001,
+  "al vaciar empieza la recarga completa (" + p.reloadT.toFixed(2) + " s)");
+p.fireCd = 0;
+ok(!G.shoot(p, 0, 1), "durante la recarga completa no se puede disparar");
+G.updateAmmo(p, p.char.regenDelay + 0.4);
+ok(p.ammo === 0 && p.reloadT > 0, "a mitad de recarga completa sigue sin balas (no gota a gota)");
+G.updateAmmo(p, 10);
+ok(p.ammo === p.char.mag && p.reloadT === 0, "al terminar, el cargador vuelve entero de golpe");
+/* Con balas restantes: regeneración parcial, sin recarga completa. */
+p.ammo = 2; p.sinceShot = 0; p.reloadT = 0;
+G.updateAmmo(p, p.char.regenDelay + 0.3);
+ok(p.ammo > 2 && p.ammo < p.char.mag && p.reloadT === 0,
+  "con balas restantes regenera parcial, sin recarga completa");
 
 /* --- Dispersión y bloom --- */
 for (const ch of G.CHARACTERS) {
@@ -125,7 +157,7 @@ const bird = G.S.critters.find(c => c.kind === "pajaro");
 ok(!!bird, "hay pájaros en el bosque");
 bird.x = 0; bird.y = 0; bird.hx = 0; bird.hy = 0; bird.state = "idle"; bird.z = 0;
 const intruder = G.S.entities[1];
-intruder.x = 60; intruder.y = 0; intruder.invisT = 0;
+intruder.x = 60; intruder.y = 0;
 for (const e of G.S.entities) if (e !== intruder) { e.x = 1200; e.y = 1200; }
 G.updateCritters(0.05);
 ok(bird.state === "flee", "el pájaro levanta el vuelo si un monigote pasa cerca");
@@ -137,6 +169,48 @@ if (farBird) {
   G.updateCritters(0.05);
   ok(farBird.state === "idle", "sin nadie cerca, el pájaro ni se inmuta");
 }
+
+/* --- Muerte: píxeles hacia la cámara, con límites --- */
+G.S.mode = "solo"; G.S.selChar = 0; G.S.selMap = 0; G.startMatch();
+const victim = G.S.entities[1];
+victim.x = G.S.player.x + 120; victim.y = G.S.player.y;
+const fx = G.spawnDeathFx(victim, G.S.player);
+ok(fx.kind === "enemy", "muerte de enemigo identificada");
+ok(fx.pixels.length > 40 && fx.pixels.length <= 110,
+  "la muerte usa los píxeles del sprite (" + fx.pixels.length + ")");
+ok(fx.pixels.every(px => px.z === 0), "los píxeles empiezan en el plano del suelo");
+G.updateDeathFx(0.4);
+const avgZ = fx.pixels.reduce((a, px) => a + px.z, 0) / fx.pixels.length;
+ok(avgZ > 0.25, "los píxeles vuelan hacia la cámara (z media " + avgZ.toFixed(2) + ")");
+ok(fx.pixels.some(px => px.z > 0.4), "algunos píxeles ya están cerca de la cámara (crecen)");
+G.updateDeathFx(2);
+ok(G.S.deathFx.length === 0, "la secuencia de muerte termina y se limpia");
+const mateFx = G.spawnDeathFx(G.S.player, null);
+ok(mateFx.kind === "player" && G.S.focusHold, "tu muerte: secuencia mayor y cámara que la sigue");
+G.updateDeathFx(2);
+ok(!G.S.focusHold, "tras tu muerte la cámara pasa al compañero/espectador");
+for (let i = 0; i < 8; i++) G.spawnDeathFx(G.S.entities[2], null);
+ok(G.S.deathFx.length <= G.MAX_DEATH_FX, "máximo de muertes simultáneas respetado");
+
+/* --- Presupuesto de partículas/luces y calidad adaptativa --- */
+G.startMatch();
+G.S.quality.level = 1;
+for (let i = 0; i < 40; i++) G.burst(0, 0, "#fff", 60, 200);
+ok(G.S.particles.length <= G.MAX_PARTICLES,
+  "partículas con límite (" + G.S.particles.length + " <= " + G.MAX_PARTICLES + ")");
+for (let i = 0; i < 60; i++) G.addLight(0, 0, "#ffd23f", 100, 0.2);
+ok(G.S.lights.length <= G.MAX_LIGHTS, "luces con límite (" + G.S.lights.length + ")");
+G.S.particles = [];
+G.addSparks(0, 0, 0, "#ffe8a8", 8);
+ok(G.S.particles.length > 0 && G.S.particles.every(pt => pt.kind === "spark"),
+  "las chispas de impacto son partículas direccionales");
+G.S.quality.level = 1; G.S.quality.emaMs = 16.7; G.S.quality.frames = 0;
+for (let i = 0; i < 120; i++) G.noteFrameTime(34);
+ok(G.S.quality.level < 1, "si el frame se resiente, la calidad baja sola (" + G.S.quality.level + ")");
+ok(G.particleBudget() < G.MAX_PARTICLES, "y el presupuesto de partículas se reduce");
+for (let i = 0; i < 240; i++) G.noteFrameTime(8);
+ok(G.S.quality.level === 1, "si el frame va sobrado, la calidad se recupera");
+G.S.quality.level = 1;
 
 /* --- Curva de XP más exigente y migración --- */
 ok(G.levelForXp(0) === 1, "0 XP = nivel 1");

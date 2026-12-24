@@ -28,33 +28,49 @@
 </div>
 
 <div id="menu">
-  <h1>MONIGOTES<br><span>DISPARANDO</span></h1>
-  <p class="tagline">Battle royale de arena · 15 monigotes · 3 minutos · solo queda uno</p>
+  <div class="menu-pixels" aria-hidden="true"></div>
+  <header class="menu-head">
+    <h1>MONIGOTES <span>DISPARANDO</span></h1>
+    <p class="tagline">Battle royale de arena · 15 monigotes · 3 minutos · solo queda uno</p>
+    <div id="profile">
+      <div id="profile-level">Nivel 1</div>
+      <div id="xp-wrap"><div id="xp-bar"></div></div>
+      <div id="xp-text">0 XP</div>
+    </div>
+  </header>
 
-  <div id="profile">
-    <div id="profile-level">Nivel 1</div>
-    <div id="xp-wrap"><div id="xp-bar"></div></div>
-    <div id="xp-text">0 XP</div>
-  </div>
+  <section class="menu-section chars-section">
+    <h2>1 · Tu monigote <small>desliza →</small></h2>
+    <div id="chars" class="carousel"></div>
+  </section>
 
-  <h2>1 · Tu monigote</h2>
-  <div id="chars"></div>
+  <section class="menu-section maps-section">
+    <h2>2 · Escenario <small>desliza →</small></h2>
+    <div id="maps" class="carousel"></div>
+  </section>
 
-  <h2>2 · Escenario</h2>
-  <div id="maps"></div>
+  <section class="menu-section modes-section">
+    <h2>3 · Modo</h2>
+    <div id="modes">
+      <button type="button" class="mode selected" data-mode="solo">🧍 Solo<br><small>tú contra 14 bots</small></button>
+      <button type="button" class="mode" data-mode="duos">👯 Dúos<br><small>tú + compañero contra 7 parejas</small></button>
+    </div>
+    <button id="btn-play" type="button">▶ ¡A DISPARAR!</button>
+  </section>
 
-  <h2>3 · Modo</h2>
-  <div id="modes">
-    <button type="button" class="mode selected" data-mode="solo">🧍 Solo<br><small>tú contra 14 bots</small></button>
-    <button type="button" class="mode" data-mode="duos">👯 Dúos<br><small>tú + compañero contra 7 parejas</small></button>
-  </div>
+  <section class="menu-section legend-section">
+    <h2>Power-ups</h2>
+    <div id="power-legend"></div>
+  </section>
 
-  <button id="btn-play" type="button">▶ ¡A DISPARAR!</button>
-  <p class="controls-help">
-    📱 Móvil en horizontal: pulgar izquierdo para moverte. En la mitad derecha, <b>toque corto</b> = disparo rápido al enemigo visible más cercano; <b>mantener y arrastrar</b> = joystick para apuntar y disparar dirigido.<br>
-    ⌨️ Escritorio: WASD para moverte, ratón para apuntar; clic corto = disparo rápido, clic mantenido = disparo dirigido.<br>
-    🔫 Sin botón de recarga: la munición se regenera sola si dejas de disparar un instante. 🧱 El escenario se destruye pixel a pixel: abre atajos en los muros. 🐦 Si los pájaros levantan el vuelo tras un muro, alguien pasa por ahí…
-  </p>
+  <details class="controls-help">
+    <summary>¿Cómo se juega?</summary>
+    <p>
+      📱 Móvil en horizontal: pulgar izquierdo para moverte. En la mitad derecha, <b>toque corto</b> = disparo rápido al enemigo visible más cercano; <b>mantener y arrastrar</b> = joystick para apuntar y disparar dirigido.<br>
+      ⌨️ Escritorio: WASD para moverte, ratón para apuntar; clic corto = disparo rápido, clic mantenido = disparo dirigido.<br>
+      🔫 Sin botón de recarga: si te quedan balas se regeneran solas al dejar de disparar; si vacías el cargador a cero, recarga completa más lenta que devuelve todas las balas de golpe. 🧱 El escenario se destruye pixel a pixel: abre atajos en los muros. 🐦 Si los pájaros levantan el vuelo tras un muro, alguien pasa por ahí…
+    </p>
+  </details>
 </div>
 
 <div id="end" class="hidden">

@@ -2,7 +2,7 @@
 
 Battle royale de arena **twin-stick** con estilo retro pixel art. Quince monigotes entran en un escenario circular que se va cerrando; gana el último en pie. Partidas de unos 3 minutos.
 
-**Versión 1.2**: arenas mucho más grandes con masas continuas destructibles y más frágiles, munición que se regenera al dejar de disparar (sin botón de recarga), dispersión de disparo, toque corto = disparo rápido, inercia sutil en el movimiento, fauna que se asusta y delata posiciones, animación de andar con peso en 16 orientaciones sin tubo-arma y un salto gráfico (halos en las balas, luz ambiental, partículas, viñeta, power-ups animados). Jugable en web contra bots (solo y dúos). Sin dependencias ni build: HTML, CSS y JavaScript vanilla, todo dibujado por código en canvas.
+**Versión 1.3**: sin power-up de invisibilidad (rompía el juego), cámara algo más alejada para ver más arriba y abajo en móvil horizontal, secuencia de muerte con los píxeles del monigote explotando hacia la cámara, menú inicial animado (monigotes vivos, arenas en carrusel con vista previa viva), recarga completa al vaciar el cargador, iconos pixel propios de power-up y efectos de iluminación (flash de disparo, chispas de impacto) con presupuesto de partículas adaptativo. Jugable en web contra bots (solo y dúos). Sin dependencias ni build: HTML, CSS y JavaScript vanilla, todo dibujado por código en canvas.
 
 ## Cómo jugar
 
@@ -13,7 +13,7 @@ python3 -m http.server 8000
 # y entra en http://localhost:8000
 ```
 
-En el menú eliges monigote, escenario y modo, y a disparar. Todas las arenas se pueden jugar siempre: ganar en una arena es requisito para desbloquear a su monigote.
+En el menú eliges monigote, escenario y modo, y a disparar. Los monigotes están vivos en su tarjeta (el elegido gira, anda en el sitio y salta) y las arenas se desplazan en carrusel con vista previa animada: terreno real, círculo que respira, pájaros cruzando y su monigote botando en la esquina. En móvil horizontal el menú va en dos columnas sin scroll incómodo. Todas las arenas se pueden jugar siempre: ganar en una arena es requisito para desbloquear a su monigote.
 
 ### Modos
 
@@ -26,7 +26,7 @@ En el menú eliges monigote, escenario y modo, y a disparar. Todas las arenas se
   - **Toque corto** (menos de ~260 ms y sin arrastrar): disparo rápido asistido al enemigo **visible** más cercano.
   - **Mantener y arrastrar**: joystick de apuntado y disparo dirigido, sin retraso al empezar a arrastrar.
 - **Escritorio**: WASD o flechas para moverte, ratón para apuntar; **clic corto** = disparo rápido asistido, **clic mantenido** (o arrastrado) = disparo dirigido.
-- **Sin botón de recarga**: la munición se regenera sola si dejas de disparar un instante (ver cálculo abajo).
+- **Sin botón de recarga**: si te quedan balas, se regeneran solas al dejar de disparar un instante; si vacías el cargador a cero, entra una recarga completa más lenta que devuelve todas las balas de golpe (ver cálculo abajo). El arco rojo con ↻ sobre la cabeza y el aviso «RECARGA COMPLETA» en el HUD lo distinguen de la regeneración parcial ámbar.
 
 ### Reglas clave
 
@@ -34,38 +34,48 @@ En el menú eliges monigote, escenario y modo, y a disparar. Todas las arenas se
 - **Escenario destructible pixel a pixel**: los muros y obstáculos son una rejilla de celdas de 15 unidades con vida propia, con silueta oscura y textura para distinguirse del suelo. Cada impacto erosiona la celda que toca (se agrieta y oscurece) hasta abrir un hueco real por el que se ve y se pasa. En la v1.2 las masas son **grandes y continuas** (muros largos en L, arcos de rocas/árboles, entre 2.400 y 3.100 celdas sólidas por arena) y **más frágiles**: abrir un atajo o una tronera es una decisión viable, no un proyecto.
 - **Línea de visión real**: los muros bloquean la visión y las balas, incluidos los huecos que abras. No ves a los enemigos tras un muro, y los bots tampoco te ven a ti: esconderse y emboscar funciona. Disparar delata tu posición aproximada con un destello rojo en el minimapa.
 - **Fauna que delata**: pájaros (y murciélagos en la cueva) levantan el vuelo cuando un monigote pasa cerca y se ven por encima de los muros, con su sombra en el suelo; conejos, ranas, cangrejos, ratones y lagartos huyen por tierra según la arena. Si los pájaros salen volando tras un muro, alguien pasa por ahí. Los bots **no** usan esta información: solo la ves tú. La vegetación se mece con el viento, sin molestar.
-- **Power-ups temporales** animados (flotan, brillan, anillo giratorio), que reaparecen; al cogerlos hay anillo de luz, texto con lo que has cogido y un flash de pantalla si eres tú:
+- **Power-ups temporales** con iconos pixel propios (rayo, escudo, corazón, ladrillos, bomba, flecha), medallón oscuro con halo, columna de luz, rayos giratorios y flotación, para que se lean de lejos y no se confundan con balas ni fauna. Reaparecen; al cogerlos hay anillo de luz, icono y texto con lo que has cogido y un flash de pantalla si eres tú:
   - ⚡ **Velocidad** (+45 % durante 6 s)
   - 🛡️ **Escudo** (invulnerable 8 s)
   - ❤️ **Curación** (+45 de vida; los monigotes caídos también dejan una)
-  - 👻 **Invisibilidad** (4 s; se rompe al disparar)
   - 🧱 **Disparos-muro** (9 s): tus impactos levantan celdas de muro donde pegan. Esos muros también se pueden destruir.
   - 💥 **Demoledor** (9 s): tus disparos destruyen el escenario en área y con mucha más fuerza.
   - 🏹 **Perforante** (9 s): tus balas atraviesan muros y monigotes, perdiendo fuerza en cada celda.
+  - ~~Invisibilidad~~: eliminada en la v1.3 porque rompía el juego. Su probabilidad se reparte con pesos (velocidad y curación algo más frecuentes; escudo y demoledor algo menos).
+- **Muerte con píxeles hacia la cámara**: al caer, el sprite explota en sus píxeles, que vuelan hacia el espectador creciendo con parallax, con sombra que se desvanece y onda de choque (dorada si eres tú, verde si es tu compañero, roja si es un enemigo). Si un enemigo muere tras un muro no se ve: no delata posiciones. La cámara se queda un instante en tu muerte antes de pasar a tu compañero.
 - La vida es generosa: aguantas varios impactos, y hay curaciones para remontar.
 
-## Equilibrio v1.2 (los cálculos)
+## Equilibrio (los cálculos)
 
 ### Arena y duración
 
-El radio pasa de 900 a **1.350 unidades** (+50 % de radio, **2,25× superficie**), con spawns en anillo al 66–84 % del radio (vecinos a ~400 unidades, fuera de alcance cómodo), 14 power-ups iniciales (máx. 12 en mapa) y cámara algo más ancha (1.140 unidades de vista). El círculo no empieza a cerrar hasta los **45 s** y las fases terminan a los ~188 s. En simulación automática de partidas completas solo con bots (8 partidas, solo y dúos, distintas arenas) la duración fue de **83 a 200 s, media ≈ 154 s**; con un jugador humano, que se cubre y cura, lo normal es acercarse a los 3 minutos sin que los primeros encuentros sean inmediatos ni el final se eternice.
+El radio es de **1.350 unidades** (2,25× la superficie original), con spawns en anillo al 66–84 % del radio (vecinos a ~400 unidades, fuera de alcance cómodo), 14 power-ups iniciales (máx. 12 en mapa) y el círculo cerrando desde los **45 s** hasta los ~188 s. En simulación automática de partidas completas solo con bots la duración varía entre **~1,5 y 2,7 minutos** según la arena; con un jugador humano, que se cubre y cura, lo normal es acercarse a los 3 minutos.
 
-### Munición regenerativa
+### Cámara v1.3
 
-Disparar gasta 1 bala del cargador. Si dejas de disparar durante `regenDelay` segundos, la munición se regenera a `regenRate` balas/s hasta llenarse. El cálculo para que no esté rota: el DPS sostenido óptimo (vaciar el cargador, esperar la pausa y rellenar) queda entre el **39 % y el 50 % del DPS de ráfaga**, así que disparar sin parar te deja vendido y hay ventanas reales de vulnerabilidad; a cambio, nunca te quedas bloqueado recargando.
+La vista pasa de 1.140 a **1.275 unidades de ancho (+11,8 %)**. En una pantalla 16:9 se ven **717 unidades de alto** (antes 641, +76 u entre arriba y abajo); en un móvil 20:9, **574 u** (antes 513). Es un alejamiento mínimo a propósito: se gana campo vertical sin que los monigotes se vuelvan ilegibles (pierden ~11 % de tamaño en pantalla).
 
-| Monigote | Cargador | Pausa | Regen. | DPS ráfaga | DPS sostenido |
-|---|---|---|---|---|---|
-| El Vaquero | 6 | 0,65 s | 2,2/s | 41,6 | 16,3 (39 %) |
-| Robo-Tanque | 4 | 0,80 s | 1,1/s | 51,7 | 25,7 (50 %) |
-| Ninja Veloz | 10 | 0,50 s | 4,0/s | 41,6 | 17,1 (41 %) |
-| La Astronauta | 5 | 0,75 s | 1,3/s | 45,0 | 20,9 (47 %) |
-| La Pirata | 3 | 0,90 s | 0,8/s | 46,5 | 22,4 (48 %) |
-| El Mago | 4 | 0,80 s | 1,0/s | 28,6 | 12,8 (45 %) |
-| La Caballera | 4 | 0,70 s | 1,2/s | 40,8 | 17,3 (42 %) |
-| El Cavernícola | 4 | 0,85 s | 0,95/s | 28,6 | 13,6 (48 %) |
+### Munición: regeneración parcial y recarga completa
 
-(DPS de escopeta/trabucazo si todos los perdigones impactan, es decir, de cerca.)
+Dos vías, sin botón de recarga:
+
+- **Si te quedan balas**: tras una pausa sin disparar (`regenDelay`), la munición se regenera bala a bala (`regenRate`/s). Puedes disparar en cuanto vuelve la primera. En la v1.3 las tasas suben ~18 % porque la munición se hacía escasa.
+- **Si vacías a cero**: recarga completa de `fullReload` segundos durante la que **no puedes disparar nada**, y al terminar el cargador vuelve entero de golpe. Indicador distinto: arco rojo con ↻ sobre la cabeza y «↻ RECARGA COMPLETA» con cuenta atrás en el HUD, frente al arco ámbar de la regeneración parcial. Los bots siguen la misma regla y retroceden a cubrirse mientras recargan.
+
+¿Es buena idea? Sí, con estos números: la recarga completa tarda más que esperar la primera bala parcial (ventana real de vulnerabilidad: 2,2–3,1 s sin disparar) pero menos que rellenar todo el cargador gota a gota, y el DPS sostenido vaciando queda solo **~5 % por encima** del DPS sostenido sin vaciar. Vaciar compensa si tienes cobertura para aguantar la recarga; en campo abierto, parar con una bala y regenerar es más seguro. No es siempre óptimo ni un castigo absurdo.
+
+| Monigote | Cargador | Pausa | Regen. parcial | 1ª bala | Recarga completa | DPS ráfaga | DPS sostenido parcial | DPS vaciando |
+|---|---|---|---|---|---|---|---|---|
+| El Vaquero | 6 | 0,65 s | 2,6/s | 1,03 s | **2,35 s** | 41,6 | 17,5 (42 %) | 18,5 |
+| Robo-Tanque | 4 | 0,80 s | 1,3/s | 1,57 s | **2,80 s** | 51,7 | 27,3 (53 %) | 28,7 |
+| Ninja Veloz | 10 | 0,50 s | 4,7/s | 0,71 s | **2,20 s** | 41,6 | 18,4 (44 %) | 19,4 |
+| La Astronauta | 5 | 0,75 s | 1,55/s | 1,40 s | **3,00 s** | 45,0 | 22,5 (50 %) | 23,7 |
+| La Pirata | 3 | 0,90 s | 0,95/s | 1,95 s | **2,70 s** | 46,5 | 23,9 (51 %) | 25,1 |
+| El Mago | 4 | 0,80 s | 1,2/s | 1,63 s | **3,00 s** | 28,6 | 13,8 (48 %) | 14,5 |
+| La Caballera | 4 | 0,70 s | 1,4/s | 1,41 s | **2,60 s** | 40,8 | 18,5 (45 %) | 19,4 |
+| El Cavernícola | 4 | 0,85 s | 1,15/s | 1,72 s | **3,10 s** | 28,6 | 14,7 (51 %) | 15,4 |
+
+(DPS de escopeta/trabucazo si todos los perdigones impactan, es decir, de cerca. «1ª bala» = pausa + tiempo hasta recuperar la primera bala en regeneración parcial.)
 
 ### Destrucción: disparos para abrir paso
 
@@ -84,6 +94,10 @@ Cada arma tiene dispersión base (semiancho en grados): Caballera 0,9°, Astrona
 ### Inercia y peso
 
 Los jugadores son algo más lentos que en la v1.1 (velocidades base 148–252 u/s). La velocidad tiene aceleración limitada por masa (el Ninja arranca casi al instante; Robo-Tanque y Cavernícola tardan en ponerse en marcha y en frenar/girar). Mantener la **línea recta** da un bonus sutil de hasta **+8 %** de velocidad que se pierde al cambiar de dirección. La animación de andar acompaña: rebote, balanceo, pies y aplastamiento según el peso de cada monigote, en las 16 orientaciones, y ya no hay tubo-arma: la dirección se lee por la mirada, los ojos y la pose de disparo con su fogonazo.
+
+### Iluminación y presupuesto de partículas
+
+Flash de luz radial en cada disparo (ilumina suelo y muros cercanos), chispas direccionales al impactar en muro, monigote o escudo, luz de explosión, de recogida de power-up y de muerte. Para que el móvil no sufra hay presupuesto duro en calidad alta: **máx. 420 partículas, 24 luces dinámicas y 4 secuencias de muerte simultáneas** (cada una ≤ ~90 píxeles de sprite). Si el tiempo de frame medio pasa de ~23 ms, la calidad baja sola en escalones (menos partículas y luces, sin aura degradada en las balas) y se recupera si el frame va sobrado.
 
 ## Monigotes y sus arenas
 
@@ -120,7 +134,7 @@ También funciona igual en GitLab Pages o cualquier hosting estático.
 
 ## Tests
 
-Lógica pura verificable en Node: destrucción granular y línea de visión tras abrir hueco, munición regenerativa (no regenera mientras disparas, sí tras la pausa, con techo), DPS sostenido vs ráfaga, dispersión y bloom, toque corto vs mantener, inercia y bonus en línea recta, fauna que huye ante proximidad, desbloqueos por nivel + victoria en arena, curva de XP, orientaciones, círculo y simulación de partidas completas solo/dúos que terminan en tiempo razonable:
+Lógica pura verificable en Node: sin invisibilidad en la tabla de power-ups ni en el sorteo ponderado, cámara y vista vertical, destrucción granular y línea de visión tras abrir hueco, regeneración parcial vs recarga completa a cero (tiempos, no disparar durante la recarga, cargador entero de golpe, DPS de ambas vías), muerte con píxeles que avanzan hacia la cámara y se limpian, límites de partículas/luces y calidad adaptativa, dispersión y bloom, toque corto vs mantener, inercia y bonus en línea recta, fauna que huye ante proximidad, desbloqueos por nivel + victoria en arena, curva de XP, orientaciones, círculo y simulación de partidas completas solo/dúos que terminan en tiempo razonable:
 
 ```bash
 node --check game.js

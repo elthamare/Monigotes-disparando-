@@ -1,12 +1,12 @@
 "use strict";
 /* ============================================================
-   MONIGOTES DISPARANDO — v1.2 web (solo/dúos contra bots)
-   Novedades v1.2: arenas más grandes con masas continuas
-   destructibles y más frágiles, munición que se regenera al dejar
-   de disparar, dispersión, toque corto = disparo rápido, inercia
-   sutil, fauna que huye y delata posiciones, animación de andar
-   con peso en 16 orientaciones sin tubo-arma y salto gráfico
-   (halos, luz, partículas, viñeta). Vanilla; GitHub Pages.
+   MONIGOTES DISPARANDO — v1.3 web (solo/dúos contra bots)
+   Novedades v1.3: sin invisibilidad, cámara algo más alejada,
+   muerte con píxeles que explotan hacia la cámara, menú animado
+   con carrusel de arenas, recarga completa al vaciar el cargador
+   (parcial si te quedan balas), iconos de power-up pixel propios
+   y luces/chispas con presupuesto de partículas adaptativo.
+   Vanilla; GitHub Pages.
    La lógica pura se exporta para tests en Node.
    ============================================================ */
 
@@ -14,7 +14,10 @@
 const ARENA_R = 1350; // v1.2: +50% de radio = 2,25x superficie
 const MATCH_SECONDS = 195;
 const PLAYER_R = 18;
-const VIEW_W = 1140;
+const VIEW_W = 1275; // v1.3: +11,8 % de vista (1140 -> 1275 u); en 16:9 se ven 717 u de alto (antes 641)
+const MAX_PARTICLES = 420;  // presupuesto de partículas (calidad alta)
+const MAX_LIGHTS = 24;      // luces dinámicas simultáneas (calidad alta)
+const MAX_DEATH_FX = 4;     // secuencias de muerte simultáneas
 const QUICK_FIRE_FACTOR = 0.9; // toque corto: un disparo asistido
 const TAP_MAX_MS = 260;
 const TAP_MAX_PX = 18;
@@ -35,14 +38,16 @@ const CIRCLE_PHASES = [
    sprite: filas de píxeles, letra = color de paleta, '.' transparente.
    mag = balas por cargador; regenDelay = segundos sin disparar
    antes de regenerar munición; regenRate = balas/segundo que
-   regenera; mass = inercia; weight = peso visual del paso;
+   regenera si te quedan balas; fullReload = segundos de recarga
+   completa si vacías a cero (devuelve todo el cargador de golpe);
+   mass = inercia; weight = peso visual del paso;
    spread = dispersión base (radianes); wallDmg = daño al terreno. */
 const CHARACTERS = [
   {
     id: "vaquero", name: "El Vaquero", weapon: "Revólver", unlockLevel: 1, arena: "desierto",
     desc: "Equilibrado en todo. El clásico del oeste.",
     hp: 100, speed: 190, fireRate: 3.2, dmg: 13, bulletSpeed: 660, spread: 0.055, pellets: 1, range: 560,
-    mag: 6, regenDelay: 0.65, regenRate: 2.2, mass: 1.0, weight: 1.0, wallDmg: 16, bulletColor: "#ffd23f",
+    mag: 6, regenDelay: 0.65, regenRate: 2.6, fullReload: 2.35, mass: 1.0, weight: 1.0, wallDmg: 16, bulletColor: "#ffd23f",
     palette: { H: "#8a5a2b", S: "#f2c184", C: "#b33a3a", P: "#3a4a8a", B: "#4a2f18", G: "#d9d9d9" },
     sprite: ["...HHHHHH...","..HHHHHHHH..",".HHHHHHHHHH.","...SSSSSS...","...S.SS.S...","...SSSSSS...","..CCCCCCCC..",".SCCCCCCCCS.",".S.CCCCCC.G.","...PPPPPP...","...PP..PP...","...PP..PP...","..BBB..BBB.."],
   },
@@ -50,7 +55,7 @@ const CHARACTERS = [
     id: "robot", name: "Robo-Tanque", weapon: "Escopeta de chatarra", unlockLevel: 1, arena: "estacion",
     desc: "Lento y duro de pelar. De cerca, devastador… y demuele muros.",
     hp: 165, speed: 148, fireRate: 1.15, dmg: 9, bulletSpeed: 580, spread: 0.17, pellets: 5, range: 380,
-    mag: 4, regenDelay: 0.8, regenRate: 1.1, mass: 1.7, weight: 1.8, wallDmg: 9, bulletColor: "#ff9d5c",
+    mag: 4, regenDelay: 0.8, regenRate: 1.3, fullReload: 2.8, mass: 1.7, weight: 1.8, wallDmg: 9, bulletColor: "#ff9d5c",
     palette: { M: "#9aa7b8", D: "#4c5a6e", E: "#57e6ff", R: "#ff5d5d", B: "#2e3745" },
     sprite: [".....RR.....",".....MM.....","..MMMMMMMM..","..MEE..EEM..","..MMMMMMMM..","...DDDDDD...",".MMMMMMMMMM.",".MDMDDDDMDM.",".M.MDDDDM.M.","...DDDDDD...","...DD..DD...","...DD..DD...","..BBB..BBB.."],
   },
@@ -58,7 +63,7 @@ const CHARACTERS = [
     id: "ninja", name: "Ninja Veloz", weapon: "Shurikens", unlockLevel: 3, arena: "templo",
     desc: "Rapidísimo y frágil. Entra, pincha y desaparece.",
     hp: 75, speed: 252, fireRate: 5.2, dmg: 8, bulletSpeed: 740, spread: 0.075, pellets: 1, range: 500,
-    mag: 10, regenDelay: 0.5, regenRate: 4.0, mass: 0.65, weight: 0.55, wallDmg: 7, bulletColor: "#c9f2ff",
+    mag: 10, regenDelay: 0.5, regenRate: 4.7, fullReload: 2.2, mass: 0.65, weight: 0.55, wallDmg: 7, bulletColor: "#c9f2ff",
     palette: { N: "#23233a", S: "#f2c184", R: "#ff5d5d", W: "#e8e8f2" },
     sprite: ["...NNNNNN...","..NNNNNNNN.R","..NSSSSSSN..","..NS.NN.SN..","..NNNNNNNN..","...NNNNNN...","..NNNNNNNN..",".SNNRRRRNNS.",".S.NNNNNN...","...NN..NN...","...NN..NN...","..NN....NN..",".WWW....WWW."],
   },
@@ -66,7 +71,7 @@ const CHARACTERS = [
     id: "astronauta", name: "La Astronauta", weapon: "Rifle de plasma", unlockLevel: 4, arena: "luna",
     desc: "Disparo lento y potente. Un impacto se nota, también en el muro.",
     hp: 110, speed: 174, fireRate: 1.5, dmg: 30, bulletSpeed: 840, spread: 0.022, pellets: 1, range: 680,
-    mag: 5, regenDelay: 0.75, regenRate: 1.3, mass: 1.15, weight: 1.2, wallDmg: 34, bulletColor: "#8be9c9",
+    mag: 5, regenDelay: 0.75, regenRate: 1.55, fullReload: 3.0, mass: 1.15, weight: 1.2, wallDmg: 34, bulletColor: "#8be9c9",
     palette: { W: "#eef1f6", V: "#2b6cb0", O: "#ff8c42", D: "#8a97a8" },
     sprite: ["...WWWWWW...","..WWVVVVWW..","..WVWWWWVW..","..WWVVVVWW..","...WWWWWW...","..WWOOOOWWW.",".WWWWWWWWWW.",".WW.WWWW.WW.","....WWWW....","...WW..WW...","...WW..WW...","...WW..WW...","..DDD..DDD.."],
   },
@@ -74,7 +79,7 @@ const CHARACTERS = [
     id: "pirata", name: "La Pirata", weapon: "Trabucazo", unlockLevel: 5, arena: "isla",
     desc: "Un trabucazo de metralla y a recargar tras un barril.",
     hp: 120, speed: 178, fireRate: 0.95, dmg: 7, bulletSpeed: 620, spread: 0.24, pellets: 7, range: 420,
-    mag: 3, regenDelay: 0.9, regenRate: 0.8, mass: 1.1, weight: 1.1, wallDmg: 8, bulletColor: "#ffe08a",
+    mag: 3, regenDelay: 0.9, regenRate: 0.95, fullReload: 2.7, mass: 1.1, weight: 1.1, wallDmg: 8, bulletColor: "#ffe08a",
     palette: { K: "#2b2b3a", S: "#e8a878", R: "#c22f4e", W: "#f4ead5", G: "#ffd23f", B: "#4a2f18" },
     sprite: ["..KKKKKKKK..",".KKKKKKKKKK.","..KSSSSSSK..","..KS.KK.SKG.","...SSSSSS...","..RRRRRRRR..",".SRRWWWW RRS".replace(" ","R"),".S.RRRRRR...","...BBBBBB...","...KK..KK...","...KK..KK...","...KK..KK...","..BBB..BBB.."],
   },
@@ -82,7 +87,7 @@ const CHARACTERS = [
     id: "mago", name: "El Mago", weapon: "Orbe arcano", unlockLevel: 6, arena: "bosque",
     desc: "Orbes lentos que explotan: daño en área y boquetes en el muro.",
     hp: 90, speed: 182, fireRate: 1.3, dmg: 22, bulletSpeed: 500, spread: 0.04, pellets: 1, range: 560,
-    mag: 4, regenDelay: 0.8, regenRate: 1.0, mass: 0.85, weight: 0.8, wallDmg: 26, splash: 62, bulletSize: 9, bulletColor: "#c9b8ff",
+    mag: 4, regenDelay: 0.8, regenRate: 1.2, fullReload: 3.0, mass: 0.85, weight: 0.8, wallDmg: 26, splash: 62, bulletSize: 9, bulletColor: "#c9b8ff",
     palette: { P: "#5b3a9e", S: "#f2c184", W: "#e8e8f2", G: "#ffd23f", D: "#3a2566" },
     sprite: [".....PP.....","....PPPP....","...PPPPPP...","..PPPPPPPP.G","...SSSSSS...","...S.SS.S...","...WWWWWW...","..PPPPPPPP..",".SPPGGGGPPS.",".S.PPPPPP...","...PPPPPP...","...PP..PP...","..DDD..DDD.."],
   },
@@ -90,7 +95,7 @@ const CHARACTERS = [
     id: "caballera", name: "La Caballera", weapon: "Ballesta pesada", unlockLevel: 7, arena: "castillo",
     desc: "Virotes que atraviesan monigotes y muros blandos.",
     hp: 135, speed: 166, fireRate: 1.7, dmg: 24, bulletSpeed: 920, spread: 0.016, pellets: 1, range: 720,
-    mag: 4, regenDelay: 0.7, regenRate: 1.2, mass: 1.35, weight: 1.45, wallDmg: 20, pierce: true, bulletColor: "#f4ead5",
+    mag: 4, regenDelay: 0.7, regenRate: 1.4, fullReload: 2.6, mass: 1.35, weight: 1.45, wallDmg: 20, pierce: true, bulletColor: "#f4ead5",
     palette: { M: "#c7d0dd", D: "#6e7f9e", R: "#b33a3a", G: "#ffd23f", B: "#2e3745" },
     sprite: [".....RR.....","...MMMMMM...","..MMMMMMMM..","..MMDDDDMM..","..MMMMMMMM..","...MMMMMM...","..MMMMMMMM..",".MMMMGGMMMM.",".MM.MMMM.MM.","...DDDDDD...","...DD..DD...","...DD..DD...","..BBB..BBB.."],
   },
@@ -98,7 +103,7 @@ const CHARACTERS = [
     id: "cavernicola", name: "El Cavernícola", weapon: "Pedradas", unlockLevel: 8, arena: "cueva",
     desc: "Piedras enormes que aplastan y abren paso a golpes.",
     hp: 150, speed: 170, fireRate: 1.1, dmg: 26, bulletSpeed: 550, spread: 0.085, pellets: 1, range: 480,
-    mag: 4, regenDelay: 0.85, regenRate: 0.95, mass: 1.5, weight: 1.6, wallDmg: 40, splash: 48, bulletSize: 10, bulletColor: "#d9c9a8",
+    mag: 4, regenDelay: 0.85, regenRate: 1.15, fullReload: 3.1, mass: 1.5, weight: 1.6, wallDmg: 40, splash: 48, bulletSize: 10, bulletColor: "#d9c9a8",
     palette: { H: "#3a2a1a", S: "#d99a68", L: "#8a5a2b", W: "#f4ead5" },
     sprite: ["...HHHHHH...","..HHHHHHHH..","..HSSSSSSH..","...S.SS.S...","...SSSSSS...","..HHHHHHHH..",".SLLLLLLLLS.",".S.LLLLLL...","....LLLL....","...SS..SS...","...SS..SS...","...SS..SS...","..SSS..SSS.."],
   },
@@ -244,15 +249,26 @@ const MAPS = [
   },
 ];
 
+/* Sin invisibilidad desde v1.3 (rompía el juego). Su probabilidad se
+   reparte con pesos: velocidad/curación algo más frecuentes, escudo
+   y demoledor algo menos, para no desequilibrar. */
 const POWERUPS = {
-  velocidad:    { icon: "⚡", color: "#ffd23f", label: "Velocidad" },
-  escudo:       { icon: "🛡️", color: "#57e6ff", label: "Escudo" },
-  curacion:     { icon: "❤️", color: "#ff5d5d", label: "Curación" },
-  invisibilidad:{ icon: "👻", color: "#c9b8ff", label: "Invisibilidad" },
-  muro:         { icon: "🧱", color: "#e8a878", label: "Disparos-muro" },
-  demoledor:    { icon: "💥", color: "#ff7a3a", label: "Demoledor" },
-  perforante:   { icon: "🏹", color: "#8be9c9", label: "Perforante" },
+  velocidad:    { icon: "⚡", color: "#ffd23f", label: "Velocidad", weight: 1.2 },
+  escudo:       { icon: "🛡️", color: "#57e6ff", label: "Escudo", weight: 0.9 },
+  curacion:     { icon: "❤️", color: "#ff5d5d", label: "Curación", weight: 1.1 },
+  muro:         { icon: "🧱", color: "#e8a878", label: "Disparos-muro", weight: 1.0 },
+  demoledor:    { icon: "💥", color: "#ff7a3a", label: "Demoledor", weight: 0.9 },
+  perforante:   { icon: "🏹", color: "#8be9c9", label: "Perforante", weight: 1.0 },
 };
+function weightedPowerupType(r) {
+  const types = Object.keys(POWERUPS);
+  const total = types.reduce((a, t) => a + POWERUPS[t].weight, 0);
+  let x = (r === undefined ? Math.random() : r) * total;
+  for (const t of types) { x -= POWERUPS[t].weight; if (x < 0) return t; }
+  return types[types.length - 1];
+}
+/* Vista vertical en unidades del mundo para una pantalla dada. */
+function viewHeightFor(w, h) { return VIEW_W * h / w; }
 const BOT_NAMES = ["Paco", "Lola", "Tito", "Nora", "Berto", "Mila", "Rulo", "Susi",
   "Coco", "Fina", "Gus", "Tina", "Bolo", "Rita", "Nico", "Pepa"];
 
@@ -572,6 +588,8 @@ const S = {
   profile: null,
   selChar: 0, selMap: 0, mode: "solo",
   map: null, terrain: null, entities: [], bullets: [], powerups: [], particles: [], flashes: [],
+  lights: [], deathFx: [], focusHold: null,
+  quality: { level: 1, emaMs: 16.7, frames: 0 },
   critters: [], flora: [], pickupFx: [], screenFlash: null, ambientT: 0,
   player: null, time: 0, circleR: ARENA_R, powerTimer: 0, endTimer: -1, xpAwarded: false,
   camX: 0, camY: 0, shake: 0, lastResult: null,
@@ -591,7 +609,8 @@ function makeEntity(charIdx, team, isPlayer, name, x, y) {
     char: c, charIdx, team, isPlayer, name, x, y, vx: 0, vy: 0, r: PLAYER_R,
     hp: c.hp, maxHp: c.hp, angle: rand(0, Math.PI * 2), fireCd: rand(0.2, 0.8),
     ammo: c.mag, sinceShot: 9, bloom: 0, straightT: 0, stepPhase: rand(0, 9),
-    alive: true, kills: 0, speedT: 0, shieldT: 0, invisT: 0, hurtT: 0, walkT: rand(0, 9),
+    alive: true, kills: 0, speedT: 0, shieldT: 0, hurtT: 0, walkT: rand(0, 9),
+    reloadT: 0, reloadTotal: 0,
     buildT: 0, demoT: 0, pierceT: 0, muzzleT: 0,
     ai: { tx: x, ty: y, retarget: 0, strafeDir: 1, strafeT: 0, react: rand(0.45, 0.85),
           seenX: null, seenY: null, seenT: 0, unstuckT: 0, unstuckDir: 1, lastX: x, lastY: y },
@@ -619,6 +638,7 @@ function startMatch() {
   S.map = MAPS[S.selMap];
   S.terrain = buildTerrain(S.map);
   S.entities = []; S.bullets = []; S.powerups = []; S.particles = []; S.flashes = [];
+  S.lights = []; S.deathFx = []; S.focusHold = null;
   S.critters = []; S.flora = []; S.pickupFx = []; S.screenFlash = null; S.ambientT = 0;
   S.time = 0; S.circleR = ARENA_R; S.powerTimer = 0; S.endTimer = -1; S.xpAwarded = false;
 
@@ -628,7 +648,18 @@ function startMatch() {
     const a = (i / total) * Math.PI * 2 + rand(-0.08, 0.08);
     const d = ARENA_R * rand(0.66, 0.84);
     let x = Math.cos(a) * d, y = Math.sin(a) * d;
-    if (insideWall(x, y, PLAYER_R + 6)) { const p = freePoint(ARENA_R * 0.8); x = p.x; y = p.y; }
+    if (insideWall(x, y, PLAYER_R + 6)) {
+      /* Reubicar lejos de los ya colocados para no nacer pegado a nadie. */
+      let best = null, bestD = -1;
+      for (let k = 0; k < 60; k++) {
+        const p = freePoint(ARENA_R * 0.84);
+        let md = Infinity;
+        for (const o of S.entities) md = Math.min(md, Math.hypot(p.x - o.x, p.y - o.y));
+        if (md > bestD) { bestD = md; best = p; }
+        if (md > 340) break;
+      }
+      x = best.x; y = best.y;
+    }
     const team = S.mode === "duos" ? Math.floor(i / 2) : i;
     const isPlayer = i === 0;
     const charIdx = isPlayer ? S.selChar : Math.floor(Math.random() * CHARACTERS.length);
@@ -643,9 +674,8 @@ function startMatch() {
   S.screen = "playing";
 }
 function spawnPowerup() {
-  const types = Object.keys(POWERUPS);
   const p = freePoint(Math.max(120, S.circleR * 0.92));
-  S.powerups.push({ type: choice(types), x: p.x, y: p.y, bob: rand(0, 9) });
+  S.powerups.push({ type: weightedPowerupType(), x: p.x, y: p.y, bob: rand(0, 9) });
 }
 
 /* ---------- Ambiente: flora y fauna que se asusta ----------
@@ -679,7 +709,7 @@ function updateCritters(dt) {
     c.t -= dt;
     let threat = null, best = 1e12;
     for (const e of S.entities) {
-      if (!e.alive || e.invisT > 0) continue;
+      if (!e.alive) continue;
       const d2 = dist2(c.x, c.y, e.x, e.y);
       if (d2 < best) { best = d2; threat = e; }
     }
@@ -714,22 +744,121 @@ function updateCritters(dt) {
 function applyPowerup(e, type) {
   if (type === "velocidad") e.speedT = 6;
   else if (type === "escudo") e.shieldT = 8;
-  else if (type === "invisibilidad") e.invisT = 4;
   else if (type === "curacion") e.hp = Math.min(e.maxHp, e.hp + 45);
   else if (type === "muro") e.buildT = 9;
   else if (type === "demoledor") e.demoT = 9;
   else if (type === "perforante") e.pierceT = 9;
   burst(e.x, e.y, POWERUPS[type].color, 16, 240);
-  S.pickupFx.push({ x: e.x, y: e.y, color: POWERUPS[type].color,
+  addLight(e.x, e.y, POWERUPS[type].color, 130, 0.3, 0.5);
+  S.pickupFx.push({ x: e.x, y: e.y, type, color: POWERUPS[type].color,
     icon: POWERUPS[type].icon, label: POWERUPS[type].label, life: 0.9, isPlayer: !!e.isPlayer });
-  if (e.isPlayer) S.screenFlash = { color: POWERUPS[type].color, life: 0.35,
+  if (e.isPlayer) S.screenFlash = { type, color: POWERUPS[type].color, life: 0.35,
     icon: POWERUPS[type].icon, label: POWERUPS[type].label };
 }
+/* ---------- Partículas y luces con presupuesto ----------
+   Calidad adaptativa: si el frame se resiente, bajan los límites de
+   partículas/luces y se recortan auras. Presupuesto en calidad alta:
+   420 partículas, 24 luces, 4 muertes simultáneas (<= ~90 px cada una). */
+function particleBudget() { return Math.floor(MAX_PARTICLES * S.quality.level); }
+function lightBudget() { return Math.max(6, Math.floor(MAX_LIGHTS * S.quality.level)); }
+function noteFrameTime(ms) {
+  const q = S.quality;
+  q.emaMs = q.emaMs * 0.92 + Math.min(80, ms) * 0.08;
+  if (++q.frames < 45) return q.level;
+  q.frames = 0;
+  if (q.emaMs > 23 && q.level > 0.4) q.level = Math.max(0.4, q.level - 0.3);
+  else if (q.emaMs < 13.5 && q.level < 1) q.level = Math.min(1, q.level + 0.3);
+  return q.level;
+}
+function addParticle(pt) {
+  if (S.particles.length >= particleBudget()) return false;
+  pt.maxLife = pt.life;
+  pt.grav = pt.grav || 0; pt.drag = pt.drag === undefined ? 0.9 : pt.drag;
+  S.particles.push(pt);
+  return true;
+}
 function burst(x, y, color, n, speed) {
-  for (let i = 0; i < n; i++) {
+  const count = Math.max(1, Math.round(n * (0.45 + 0.55 * S.quality.level)));
+  for (let i = 0; i < count; i++) {
     const a = rand(0, Math.PI * 2), v = rand(40, speed || 190);
-    S.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
-      life: rand(0.25, 0.65), color, size: rand(3, 6) });
+    if (!addParticle({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+      life: rand(0.25, 0.65), color, size: rand(3, 6), kind: "pixel" })) break;
+  }
+}
+/* Chispas direccionales al impactar (cono contrario a la bala). */
+function addSparks(x, y, angle, color, n) {
+  const count = Math.max(2, Math.round((n || 7) * (0.45 + 0.55 * S.quality.level)));
+  for (let i = 0; i < count; i++) {
+    const a = angle + rand(-0.85, 0.85), v = rand(120, 340);
+    if (!addParticle({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40,
+      life: rand(0.16, 0.42), color, size: rand(2, 4), grav: 520, drag: 0.86, kind: "spark" })) break;
+  }
+}
+function addLight(x, y, color, radius, life, alpha) {
+  if (S.lights.length >= lightBudget()) S.lights.shift();
+  S.lights.push({ x, y, color, r: radius, life, maxLife: life, alpha: alpha === undefined ? 0.5 : alpha });
+}
+/* Muerte v1.3: los píxeles del sprite explotan y vuelan HACIA la
+   cámara (crecen con z y se separan del centro con parallax), con
+   sombra que se desvanece y onda de choque. Tú/compañero/enemigo
+   se distinguen por tamaño, duración y color de la onda. Si un
+   enemigo muere tras un muro no se ve (no delata posiciones). */
+function spawnDeathFx(target, attacker) {
+  const kind = target.isPlayer ? "player"
+    : (S.player && target.team === S.player.team) ? "mate" : "enemy";
+  let visible = kind !== "enemy";
+  if (!visible && S.player) {
+    const viewer = spectateTarget();
+    visible = hasLineOfSight(viewer.x, viewer.y, target.x, target.y, S.map, S.terrain);
+  }
+  const rows = target.char.sprite, cols = rows[0].length;
+  const pixels = [];
+  const power = kind === "player" ? 1.35 : kind === "mate" ? 1.12 : 0.9;
+  for (let y = 0; y < rows.length; y++) {
+    for (let x = 0; x < cols; x++) {
+      const col = target.char.palette[rows[y][x]];
+      if (!col) continue;
+      const ox = (x - cols / 2) * 3.1, oy = (y - rows.length) * 3.1;
+      const ang = Math.atan2(oy + 18, ox) + rand(-0.35, 0.35);
+      const v = rand(45, 175) * power;
+      pixels.push({
+        x: target.x + ox, y: target.y + oy,
+        vx: Math.cos(ang) * v + target.vx * 0.35,
+        vy: Math.sin(ang) * v * 0.8 - rand(25, 95) * power + target.vy * 0.35,
+        z: 0, vz: rand(0.75, 1.65) * power,
+        life: rand(0.75, 1.25) * (kind === "player" ? 1.25 : 1),
+        size: rand(3.4, 6.4), color: col, spin: rand(-6, 6), rot: rand(0, 6),
+      });
+    }
+  }
+  const fx = {
+    x: target.x, y: target.y, kind, visible, pixels,
+    life: kind === "player" ? 1.45 : 1.15, maxLife: kind === "player" ? 1.45 : 1.15,
+    ringColor: kind === "player" ? "#ffd23f" : kind === "mate" ? "#8be9c9" : "#ff5d5d",
+  };
+  S.deathFx.push(fx);
+  while (S.deathFx.length > MAX_DEATH_FX) S.deathFx.shift();
+  if (visible) addLight(target.x, target.y, fx.ringColor, kind === "player" ? 210 : 150, 0.32, 0.55);
+  if (target.isPlayer) S.focusHold = { x: target.x, y: target.y, t: 0.95 };
+  return fx;
+}
+function updateDeathFx(dt) {
+  for (let i = S.deathFx.length - 1; i >= 0; i--) {
+    const fx = S.deathFx[i];
+    fx.life -= dt;
+    for (const px of fx.pixels) {
+      px.life -= dt;
+      px.x += px.vx * dt; px.y += px.vy * dt;
+      px.vy += 235 * dt;               // caen tras el impulso
+      px.vx *= 0.94; px.vy *= 0.985;
+      px.z = Math.min(1.6, px.z + px.vz * dt);  // hacia la cámara
+      px.rot += px.spin * dt;
+    }
+    if (fx.life <= 0) S.deathFx.splice(i, 1);
+  }
+  if (S.focusHold) {
+    S.focusHold.t -= dt;
+    if (S.focusHold.t <= 0) S.focusHold = null;
   }
 }
 
@@ -737,29 +866,47 @@ function burst(x, y, color, n, speed) {
 function visibleEnemies(e, maxDist) {
   const out = [];
   for (const o of S.entities) {
-    if (!o.alive || o.team === e.team || o.invisT > 0) continue;
+    if (!o.alive || o.team === e.team) continue;
     const d2 = dist2(e.x, e.y, o.x, o.y);
     if (d2 > maxDist * maxDist) continue;
     if (hasLineOfSight(e.x, e.y, o.x, o.y, S.map, S.terrain)) out.push({ e: o, d: Math.sqrt(d2) });
   }
   return out.sort((a, b) => a.d - b.d);
 }
-/* Munición regenerativa (v1.2, sin botón de recarga): disparar gasta
-   1 bala; si dejas de disparar regenDelay segundos, la munición se
-   regenera a regenRate balas/s hasta llenar el cargador.
-   Equilibrio: el DPS sostenido óptimo (vaciar, esperar y rellenar)
-   queda en el 28-50 % del DPS de ráfaga según el arma, así que hay
-   ventanas reales de vulnerabilidad si te pasas disparando. */
+/* Munición v1.3 (sin botón de recarga), dos vías:
+   - Si te quedan balas: tras regenDelay sin disparar, regeneración
+     parcial bala a bala a regenRate/s (puedes disparar en cuanto
+     vuelve la primera).
+   - Si vacías a CERO: recarga completa de fullReload segundos sin
+     poder disparar y el cargador vuelve entero de golpe.
+   Equilibrio: fullReload es más largo que esperar la primera bala
+   parcial (0,7-2,0 s) y deja una ventana real sin disparar, pero
+   más corto que rellenar todo el cargador gota a gota; el DPS
+   sostenido vaciando queda solo ~5 % por encima del parcial, así
+   que vaciar compensa tras cobertura, no en campo abierto. */
+function fullReloadTime(c) { return c.fullReload; }
+function firstBulletWait(c) { return c.regenDelay + 1 / c.regenRate; }
 function updateAmmo(e, dt) {
   e.sinceShot += dt;
   e.bloom = Math.max(0, e.bloom - dt * 1.6);
+  if (e.reloadT > 0) {
+    e.reloadT -= dt;
+    if (e.reloadT <= 0) { e.reloadT = 0; e.ammo = e.char.mag; }
+    return;
+  }
   if (e.sinceShot >= e.char.regenDelay && e.ammo < e.char.mag) {
     e.ammo = Math.min(e.char.mag, e.ammo + e.char.regenRate * dt);
   }
 }
 function burstDps(c) { return c.dmg * c.pellets * c.fireRate; }
+/* DPS sostenido óptimo sin vaciar (parar con 1 bala y regenerar). */
 function sustainedDps(c) {
   const cycle = c.mag / c.fireRate + c.regenDelay + (c.mag - 1) / c.regenRate;
+  return c.dmg * c.pellets * c.mag / cycle;
+}
+/* DPS sostenido vaciando a cero y recargando entero. */
+function emptySustainedDps(c) {
+  const cycle = c.mag / c.fireRate + c.fullReload;
   return c.dmg * c.pellets * c.mag / cycle;
 }
 /* Dispersión: base por arma y crece con el fuego sostenido (bloom);
@@ -799,13 +946,16 @@ function stepVelocity(e, mx, my, dt, speedMul) {
 }
 function shoot(e, angle, rateFactor) {
   const c = e.char;
-  if (!e.alive || e.fireCd > 0) return false;
+  if (!e.alive || e.fireCd > 0 || e.reloadT > 0) return false;
   if (e.ammo < 1) return false; // a esperar a que regenere
   e.ammo -= 1;
+  if (e.ammo <= 0.0001) { // vaciado: recarga completa de golpe
+    e.ammo = 0;
+    e.reloadT = e.reloadTotal = fullReloadTime(c);
+  }
   e.sinceShot = 0;
   e.fireCd = 1 / (c.fireRate * (rateFactor || 1));
   e.angle = angle;
-  e.invisT = 0;
   e.muzzleT = 0.07;
   const effSpread = spreadFor(c, e.bloom);
   e.bloom = Math.min(1.1, e.bloom + 0.16);
@@ -824,18 +974,26 @@ function shoot(e, angle, rateFactor) {
     });
   }
   S.flashes.push({ x: e.x, y: e.y, team: e.team, life: 1.2 });
+  /* Flash de luz del disparo: ilumina suelo y muros cercanos. */
+  addLight(e.x + Math.cos(angle) * 30, e.y + Math.sin(angle) * 30,
+    c.bulletColor, 105 + c.pellets * 9, 0.1, 0.5);
   return true;
 }
 function damage(target, amount, attacker) {
   if (!target.alive) return;
-  if (target.shieldT > 0) { burst(target.x, target.y, "#57e6ff", 4); return; }
+  if (target.shieldT > 0) {
+    burst(target.x, target.y, "#57e6ff", 4);
+    addLight(target.x, target.y, "#57e6ff", 85, 0.12, 0.4);
+    return;
+  }
   target.hp -= amount;
   target.hurtT = 0.15;
   burst(target.x, target.y, "#ff5d5d", 5);
   if (target.isPlayer) S.shake = Math.min(8, S.shake + 4);
   if (target.hp <= 0) {
     target.hp = 0; target.alive = false;
-    burst(target.x, target.y, target.char.bulletColor, 26);
+    spawnDeathFx(target, attacker);
+    if (target.isPlayer) S.shake = Math.min(11, S.shake + 6);
     if (attacker && attacker !== target) attacker.kills++;
     S.powerups.push({ type: "curacion", x: target.x, y: target.y, bob: 0 });
   }
@@ -844,6 +1002,8 @@ function damage(target, amount, attacker) {
 function explode(b, x, y) {
   burst(x, y, "#ff9d5c", 14, 260);
   burst(x, y, b.color, 8, 200);
+  addSparks(x, y, rand(0, Math.PI * 2), "#ffd23f", 10);
+  addLight(x, y, "#ff9d5c", 190, 0.22, 0.65);
   damageTerrainAt(S.terrain, x, y, b.wallDmg, 1);
   for (const e of S.entities) {
     if (!e.alive || e.team === b.team) continue;
@@ -871,13 +1031,13 @@ function botThink(e, dt) {
     const ideal = e.char.range * 0.55;
     if (ai.strafeT <= 0) { ai.strafeDir = Math.random() < 0.5 ? -1 : 1; ai.strafeT = rand(0.6, 1.6); }
     let radial = target.d > ideal + 40 ? 1 : target.d < ideal - 70 ? -0.8 : 0;
-    /* Sin munición: retrocede y se cubre mientras regenera. */
-    if (e.ammo < 1) radial = -1;
+    /* Sin munición o en recarga completa: retrocede y se cubre. */
+    if (e.ammo < 1 || e.reloadT > 0) radial = -1;
     mx = Math.cos(ang) * radial + Math.cos(ang + Math.PI / 2) * ai.strafeDir * 0.75;
     my = Math.sin(ang) * radial + Math.sin(ang + Math.PI / 2) * ai.strafeDir * 0.75;
     if (inDanger) { mx += -e.x / (distCenter || 1); my += -e.y / (distCenter || 1); }
     ai.react -= dt;
-    if (ai.react <= 0 && target.d < e.char.range && e.ammo >= 1) {
+    if (ai.react <= 0 && target.d < e.char.range && e.ammo >= 1 && e.reloadT <= 0) {
       const lead = 0.35;
       const aim = Math.atan2(t.y + t.vy * lead - e.y, t.x + t.vx * lead - e.x) + rand(-0.09, 0.09);
       shoot(e, aim, 0.78);
@@ -980,7 +1140,6 @@ function update(dt) {
     updateAmmo(e, dt);
     e.speedT = Math.max(0, e.speedT - dt);
     e.shieldT = Math.max(0, e.shieldT - dt);
-    e.invisT = Math.max(0, e.invisT - dt);
     e.hurtT = Math.max(0, e.hurtT - dt);
     e.buildT = Math.max(0, e.buildT - dt);
     e.demoT = Math.max(0, e.demoT - dt);
@@ -1040,6 +1199,8 @@ function update(dt) {
           ? damageTerrainAt(S.terrain, b.x, b.y, b.wallDmg, 1)
           : (damageCell(S.terrain, gx, gy, b.wallDmg) ? 1 : 0);
         burst(b.x, b.y, S.map.wallTop, destroyed ? 8 : 4, 170); // esquirlas pixel
+        addSparks(b.x, b.y, Math.atan2(-b.vy, -b.vx), "#ffe8a8", destroyed ? 9 : 6);
+        if (destroyed) addLight(b.x, b.y, b.color, 95, 0.14, 0.4);
         if (b.build) {
           const back = 26;
           const sp = Math.hypot(b.vx, b.vy) || 1;
@@ -1054,6 +1215,8 @@ function update(dt) {
         if (!e.alive || e.team === b.team) continue;
         if (b.hitIds && b.hitIds.has(e)) continue;
         if (dist2(b.x, b.y, e.x, e.y) < e.r * e.r) {
+          addSparks(b.x, b.y, Math.atan2(-b.vy, -b.vx),
+            e.shieldT > 0 ? "#57e6ff" : "#ffb3b3", 6);
           if (b.splash > 0) explode(b, b.x, b.y);
           else damage(e, b.dmg, b.owner);
           if (b.build) createWallAt(S.terrain, b.x, b.y, S.entities);
@@ -1078,9 +1241,18 @@ function update(dt) {
   for (const p of S.powerups) p.bob += dt * 3;
   for (let i = S.particles.length - 1; i >= 0; i--) {
     const p = S.particles[i];
-    p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9;
+    p.life -= dt;
+    p.vy += (p.grav || 0) * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    const dragK = Math.pow(p.drag === undefined ? 0.9 : p.drag, dt * 60);
+    p.vx *= dragK; p.vy *= dragK;
     if (p.life <= 0) S.particles.splice(i, 1);
   }
+  for (let i = S.lights.length - 1; i >= 0; i--) {
+    S.lights[i].life -= dt;
+    if (S.lights[i].life <= 0) S.lights.splice(i, 1);
+  }
+  updateDeathFx(dt);
   for (let i = S.flashes.length - 1; i >= 0; i--) {
     S.flashes[i].life -= dt;
     if (S.flashes[i].life <= 0) S.flashes.splice(i, 1);
@@ -1095,7 +1267,7 @@ function update(dt) {
     S.screenFlash.life -= dt;
     if (S.screenFlash.life <= 0) S.screenFlash = null;
   }
-  const focus = spectateTarget();
+  const focus = S.focusHold || spectateTarget();
   S.camX += (focus.x - S.camX) * Math.min(1, dt * 6);
   S.camY += (focus.y - S.camY) * Math.min(1, dt * 6);
   S.shake = Math.max(0, S.shake - dt * 26);
@@ -1103,7 +1275,7 @@ function update(dt) {
   const teams = aliveTeams();
   const playerTeamAlive = teams.has(S.player.team);
   if ((teams.size <= 1 && playerTeamAlive) || !playerTeamAlive) {
-    if (S.endTimer < 0) S.endTimer = 1.1;
+    if (S.endTimer < 0) S.endTimer = 1.55;
     S.endTimer -= dt;
     if (S.endTimer <= 0) finishMatch(teams.size <= 1 && playerTeamAlive);
   }
@@ -1188,7 +1360,7 @@ function drawMonigote(c, e, sx, sy, scale) {
   const squash = moving ? 1 - Math.abs(Math.cos(phase)) * 0.045 * w : 1;
   const px = 3.25 * scale;
   const baseY = sy + 17 * scale - bounce * scale;
-  const alpha = e.invisT > 0 ? 0.35 : 1;
+  const alpha = 1;
   /* Sombra suave que se encoge al rebotar. */
   c.fillStyle = "rgba(10,6,20,0.38)";
   c.beginPath();
@@ -1283,8 +1455,19 @@ function drawMonigote(c, e, sx, sy, scale) {
     c.strokeStyle = "rgba(87,230,255,0.3)";
     c.beginPath(); c.arc(sx, sy - 14 * scale, (pulse + 5) * scale, 0, Math.PI * 2); c.stroke();
   }
-  /* Munición regenerándose: arco ámbar sobre la cabeza. */
-  if (e.ammo < e.char.mag && e.sinceShot >= e.char.regenDelay) {
+  /* Munición: arco ámbar = regeneración parcial; arco rojo con ↻ y
+     cuenta atrás = recarga completa tras vaciar a cero. */
+  if (e.reloadT > 0) {
+    const frac = 1 - e.reloadT / Math.max(0.01, e.reloadTotal);
+    c.strokeStyle = "rgba(0,0,0,0.55)"; c.lineWidth = 5 * scale;
+    c.beginPath(); c.arc(sx, sy - 60 * scale, 11 * scale, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = "#ff5d5d";
+    c.beginPath(); c.arc(sx, sy - 60 * scale, 11 * scale, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); c.stroke();
+    c.fillStyle = "#fff8e0";
+    c.font = "bold " + Math.max(9, Math.round(11 * scale)) + "px 'Courier New', monospace";
+    c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillText("↻", sx, sy - 60 * scale);
+  } else if (e.ammo < e.char.mag && e.sinceShot >= e.char.regenDelay) {
     const frac = e.ammo / e.char.mag;
     c.strokeStyle = "rgba(0,0,0,0.5)"; c.lineWidth = 4 * scale;
     c.beginPath(); c.arc(sx, sy - 60 * scale, 9 * scale, 0, Math.PI * 2); c.stroke();
@@ -1293,6 +1476,101 @@ function drawMonigote(c, e, sx, sy, scale) {
   }
 }
 
+
+/* Iconos pixel propios de power-up, legibles en móvil: formas
+   grandes con contorno oscuro, sin depender del emoji del sistema. */
+function drawPowerupIcon(c, type, cx, cy, size, t) {
+  const u = size / 10; // unidad pixel del icono
+  const pu = POWERUPS[type];
+  c.save();
+  c.translate(cx, cy);
+  c.lineJoin = "round";
+  const outline = (fn) => {
+    c.strokeStyle = "rgba(16,10,30,0.95)"; c.lineWidth = u * 1.15;
+    c.beginPath(); fn(); c.stroke();
+    c.beginPath(); fn(); c.fill();
+  };
+  if (type === "velocidad") {
+    c.fillStyle = "#ffd23f";
+    outline(() => {
+      c.moveTo(u * 1.2, -u * 4.6); c.lineTo(-u * 2.6, u * 0.8); c.lineTo(-u * 0.2, u * 0.8);
+      c.lineTo(-u * 1.4, u * 4.6); c.lineTo(u * 2.8, -u * 1.1); c.lineTo(u * 0.3, -u * 1.1);
+      c.closePath();
+    });
+    c.fillStyle = "#fff8e0";
+    c.fillRect(-u * 0.5, -u * 3.4, u * 1.1, u * 3.2);
+  } else if (type === "escudo") {
+    c.fillStyle = "#57e6ff";
+    outline(() => {
+      c.moveTo(0, -u * 4.4); c.lineTo(u * 3.6, -u * 3.2); c.lineTo(u * 3.6, u * 0.6);
+      c.quadraticCurveTo(u * 3.6, u * 3.4, 0, u * 4.8);
+      c.quadraticCurveTo(-u * 3.6, u * 3.4, -u * 3.6, u * 0.6);
+      c.lineTo(-u * 3.6, -u * 3.2); c.closePath();
+    });
+    c.fillStyle = "#e8fbff";
+    c.fillRect(-u * 0.75, -u * 2.8, u * 1.5, u * 5.2);
+    c.fillRect(-u * 2.3, -u * 1.25, u * 4.6, u * 1.5);
+  } else if (type === "curacion") {
+    const beat = 1 + Math.sin((t || 0) * 6) * 0.06;
+    c.scale(beat, beat);
+    c.fillStyle = "#ff5d5d";
+    outline(() => {
+      c.moveTo(0, u * 4.4);
+      c.bezierCurveTo(-u * 5, u * 0.8, -u * 3.6, -u * 4.2, -u * 1.5, -u * 4.2);
+      c.bezierCurveTo(-u * 0.4, -u * 4.2, 0, -u * 3.2, 0, -u * 2.4);
+      c.bezierCurveTo(0, -u * 3.2, u * 0.4, -u * 4.2, u * 1.5, -u * 4.2);
+      c.bezierCurveTo(u * 3.6, -u * 4.2, u * 5, u * 0.8, 0, u * 4.4);
+    });
+    c.fillStyle = "#fff";
+    c.fillRect(-u * 0.7, -u * 2.2, u * 1.4, u * 3.6);
+    c.fillRect(-u * 1.8, -u * 1.1, u * 3.6, u * 1.4);
+  } else if (type === "muro") {
+    c.fillStyle = "#c96a3a";
+    outline(() => c.rect(-u * 4.4, -u * 3.6, u * 8.8, u * 7.2));
+    c.strokeStyle = "#f4ead5"; c.lineWidth = u * 0.85;
+    for (const yy of [-1.2, 1.2]) {
+      c.beginPath(); c.moveTo(-u * 4.4, u * yy); c.lineTo(u * 4.4, u * yy); c.stroke();
+    }
+    for (const [xx, yy] of [[-2.2, -3.6], [2.2, -3.6], [0, -1.2], [-2.2, 1.2], [2.2, 1.2]]) {
+      c.beginPath(); c.moveTo(u * xx, u * yy); c.lineTo(u * xx, u * (yy + 2.4)); c.stroke();
+    }
+    c.fillStyle = "rgba(255,248,224,0.5)";
+    c.fillRect(-u * 4.4, -u * 3.6, u * 8.8, u * 1.1);
+  } else if (type === "demoledor") {
+    c.fillStyle = "#2b2b3a";
+    outline(() => c.arc(-u * 0.6, u * 1.1, u * 3.7, 0, Math.PI * 2));
+    c.fillStyle = "#8a97a8";
+    c.fillRect(u * 0.9, -u * 3.1, u * 2.1, u * 1.7);
+    c.strokeStyle = "#c98a5a"; c.lineWidth = u * 0.95; c.lineCap = "round";
+    c.beginPath(); c.moveTo(u * 2.1, -u * 3.1);
+    c.quadraticCurveTo(u * 3.4, -u * 4.6, u * 4.4, -u * 3.9); c.stroke();
+    const spark = 0.75 + Math.sin((t || 0) * 18) * 0.25;
+    c.fillStyle = "#ffd23f";
+    c.save(); c.translate(u * 4.5, -u * 3.9); c.scale(spark, spark);
+    c.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4, r = i % 2 ? u * 0.75 : u * 1.7;
+      c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    c.closePath(); c.fill(); c.restore();
+    c.fillStyle = "rgba(255,255,255,0.75)";
+    c.fillRect(-u * 2.7, -u * 1.3, u * 1.5, u * 1.1);
+  } else if (type === "perforante") {
+    c.rotate(-Math.PI / 4);
+    c.strokeStyle = "#8be9c9"; c.lineWidth = u * 1.55; c.lineCap = "round";
+    c.beginPath(); c.moveTo(-u * 4.2, 0); c.lineTo(u * 2.8, 0); c.stroke();
+    c.fillStyle = "#eafff5";
+    outline(() => {
+      c.moveTo(u * 5, 0); c.lineTo(u * 2.2, -u * 1.9); c.lineTo(u * 2.2, u * 1.9); c.closePath();
+    });
+    c.fillStyle = "#ff5d5d";
+    outline(() => {
+      c.moveTo(-u * 4.6, 0); c.lineTo(-u * 2.6, -u * 2.2); c.lineTo(-u * 1.7, 0);
+      c.lineTo(-u * 2.6, u * 2.2); c.closePath();
+    });
+  }
+  c.restore();
+}
 
 function drawFlora(c, X, Y, scale, camX, camY, viewH, t) {
   for (const f of S.flora) {
@@ -1429,6 +1707,24 @@ function render() {
     drawCritter(ctx, cr, X, Y, scale, S.time);
   }
 
+  /* Luces dinámicas aditivas sobre suelo y muros (disparos, impactos,
+     explosiones, muertes, recogidas). Máx. 24 en calidad alta. */
+  if (S.lights.length) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const li of S.lights) {
+      const lx = X(li.x), ly = Y(li.y), lr = li.r * scale;
+      if (lx < -lr || lx > W + lr || ly < -lr || ly > H + lr) continue;
+      const k = clamp(li.life / li.maxLife, 0, 1);
+      const grad = ctx.createRadialGradient(lx, ly, 0, lx, ly, lr);
+      grad.addColorStop(0, li.color + Math.round(li.alpha * k * 255).toString(16).padStart(2, "0"));
+      grad.addColorStop(1, li.color + "00");
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   for (const p of S.powerups) {
     if (Math.abs(p.x - S.camX) > VIEW_W / 2 + 70 || Math.abs(p.y - S.camY) > viewH / 2 + 70) continue;
@@ -1453,8 +1749,18 @@ function render() {
     ctx.beginPath(); ctx.arc(px2, py2, 17 * scale * pulse, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "#fff8e0"; ctx.lineWidth = 1.6 * scale;
     ctx.beginPath(); ctx.arc(px2, py2, 17 * scale * pulse, 0, Math.PI * 2); ctx.stroke();
-    ctx.font = Math.round(21 * scale * pulse) + "px serif";
-    ctx.fillText(pu.icon, px2, py2 + 1);
+    /* Columna de luz tenue + rayos giratorios: destaca sin tapar. */
+    ctx.fillStyle = pu.color + "22";
+    ctx.fillRect(px2 - 7 * scale, py2 - 52 * scale, 14 * scale, 52 * scale);
+    ctx.strokeStyle = pu.color + "88"; ctx.lineWidth = 2 * scale;
+    for (let i = 0; i < 4; i++) {
+      const a = S.time * 1.7 + i * Math.PI / 2 + p.bob;
+      ctx.beginPath();
+      ctx.moveTo(px2 + Math.cos(a) * 19 * scale, py2 + Math.sin(a) * 19 * scale);
+      ctx.lineTo(px2 + Math.cos(a) * 27 * scale, py2 + Math.sin(a) * 27 * scale);
+      ctx.stroke();
+    }
+    drawPowerupIcon(ctx, p.type, px2, py2, 27 * scale * pulse, S.time + p.bob);
     for (let i = 0; i < 3; i++) {
       const a = S.time * 2.4 + i * 2.1 + p.bob;
       ctx.fillStyle = pu.color;
@@ -1468,7 +1774,6 @@ function render() {
   for (const e of sorted) {
     const sameTeam = e.team === S.player.team;
     if (!sameTeam) {
-      if (e.invisT > 0) continue;
       if (!hasLineOfSight(viewer.x, viewer.y, e.x, e.y, S.map, S.terrain)) continue;
     }
     const sx = X(e.x), sy = Y(e.y);
@@ -1490,12 +1795,14 @@ function render() {
     if (e.isPlayer) {
       const pipW = 7 * scale;
       const totalW = e.char.mag * (pipW + 2 * scale);
+      const reloadFrac = e.reloadT > 0 ? 1 - e.reloadT / Math.max(0.01, e.reloadTotal) : null;
       for (let i = 0; i < e.char.mag; i++) {
-        const fillFrac = clamp(e.ammo - i, 0, 1);
+        const fillFrac = reloadFrac !== null
+          ? clamp(reloadFrac * e.char.mag - i, 0, 1) : clamp(e.ammo - i, 0, 1);
         ctx.fillStyle = "rgba(0,0,0,0.55)";
         ctx.fillRect(sx - totalW / 2 + i * (pipW + 2 * scale), sy - 38 * scale, pipW, 4 * scale);
         if (fillFrac > 0) {
-          ctx.fillStyle = fillFrac >= 1 ? "#ffd23f" : "#ffb84d";
+          ctx.fillStyle = reloadFrac !== null ? "#ff5d5d" : fillFrac >= 1 ? "#ffd23f" : "#ffb84d";
           ctx.fillRect(sx - totalW / 2 + i * (pipW + 2 * scale), sy - 38 * scale, pipW * fillFrac, 4 * scale);
         }
       }
@@ -1505,13 +1812,16 @@ function render() {
   for (const b of S.bullets) {
     const sp = Math.hypot(b.vx, b.vy) || 1;
     const bx = X(b.x), by = Y(b.y);
-    /* Aura translúcida + estela + núcleo blanco: contraste total. */
-    const aura = ctx.createRadialGradient(bx, by, 0, bx, by, 24 * scale);
-    aura.addColorStop(0, b.color + "aa");
-    aura.addColorStop(0.45, b.color + "44");
-    aura.addColorStop(1, b.color + "00");
-    ctx.fillStyle = aura;
-    ctx.beginPath(); ctx.arc(bx, by, 24 * scale, 0, Math.PI * 2); ctx.fill();
+    /* Aura translúcida + estela + núcleo blanco: contraste total.
+       En calidad baja se omite el degradado (rendimiento). */
+    if (S.quality.level > 0.45) {
+      const aura = ctx.createRadialGradient(bx, by, 0, bx, by, 24 * scale);
+      aura.addColorStop(0, b.color + "aa");
+      aura.addColorStop(0.45, b.color + "44");
+      aura.addColorStop(1, b.color + "00");
+      ctx.fillStyle = aura;
+      ctx.beginPath(); ctx.arc(bx, by, 24 * scale, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.strokeStyle = b.color; ctx.globalAlpha = 0.75; ctx.lineWidth = 5 * scale; ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(X(b.x - b.vx / sp * 34), Y(b.y - b.vy / sp * 34));
@@ -1528,11 +1838,65 @@ function render() {
     ctx.fillRect(bx - core / 2, by - core / 2, core, core);
   }
   for (const p of S.particles) {
-    ctx.globalAlpha = clamp(p.life * 2, 0, 1);
+    if (p.kind === "spark") continue;
+    ctx.globalAlpha = clamp(p.life / Math.max(0.01, p.maxLife || p.life), 0, 1);
     ctx.fillStyle = p.color;
     ctx.fillRect(X(p.x), Y(p.y), p.size * scale, p.size * scale);
   }
   ctx.globalAlpha = 1;
+  /* Chispas aditivas con estela corta. */
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+  for (const p of S.particles) {
+    if (p.kind !== "spark") continue;
+    ctx.globalAlpha = clamp(p.life / Math.max(0.01, p.maxLife || p.life), 0, 1);
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = Math.max(1.2, p.size * 0.55 * scale);
+    ctx.beginPath();
+    ctx.moveTo(X(p.x - p.vx * 0.028), Y(p.y - p.vy * 0.028));
+    ctx.lineTo(X(p.x), Y(p.y));
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+
+  /* Muertes: sombra que queda, onda y píxeles hacia la cámara
+     (crecen con z y se separan del centro de pantalla: parallax). */
+  for (const fx of S.deathFx) {
+    if (!fx.visible) continue;
+    const k = 1 - fx.life / fx.maxLife;
+    const cx = X(fx.x), cy = Y(fx.y);
+    ctx.fillStyle = "rgba(10,6,20," + (0.38 * (1 - k)).toFixed(3) + ")";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 6 * scale, 20 * scale * (1 + k * 0.5), 7 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = clamp(1 - k * 1.15, 0, 1);
+    ctx.strokeStyle = fx.ringColor;
+    ctx.lineWidth = (fx.kind === "player" ? 5 : 3.5) * scale;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 12 * scale, (16 + k * (fx.kind === "player" ? 120 : 85)) * scale, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    for (const px of fx.pixels) {
+      if (px.life <= 0) continue;
+      const grow = 1 + px.z * 1.9;
+      const par = 1 + px.z * 0.38;
+      const sxp = W / 2 + (X(px.x) - W / 2) * par;
+      const syp = H / 2 + (Y(px.y) - H / 2) * par;
+      const sz = px.size * scale * grow;
+      ctx.globalAlpha = clamp(px.life * 1.7, 0, 1);
+      ctx.fillStyle = "rgba(16,10,30,0.85)";
+      ctx.fillRect(sxp - sz / 2 - 1.2, syp - sz / 2 - 1.2, sz + 2.4, sz + 2.4);
+      ctx.fillStyle = px.color;
+      ctx.save();
+      ctx.translate(sxp, syp);
+      ctx.rotate(px.rot);
+      ctx.fillRect(-sz / 2, -sz / 2, sz, sz);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
 
   for (const cr of S.critters) {
     if (cr.kind !== "pajaro" && cr.kind !== "murcielago") continue;
@@ -1547,7 +1911,9 @@ function render() {
     ctx.beginPath(); ctx.arc(X(fx.x), Y(fx.y) - 14 * scale, (18 + k * 46) * scale, 0, Math.PI * 2); ctx.stroke();
     ctx.font = "bold " + Math.round(17 * scale) + "px 'Courier New', monospace";
     ctx.fillStyle = "#fff8e0";
-    ctx.fillText(fx.icon + " " + fx.label, fxX, fxY - 34 * scale);
+    const labelW = ctx.measureText(fx.label).width;
+    drawPowerupIcon(ctx, fx.type, fxX - labelW / 2 - 16 * scale, fxY - 34 * scale, 24 * scale, S.time);
+    ctx.fillText(fx.label, fxX + 8 * scale, fxY - 34 * scale);
     ctx.globalAlpha = 1;
   }
   if (S.screenFlash) {
@@ -1557,7 +1923,9 @@ function render() {
     ctx.globalAlpha = a;
     ctx.font = "bold " + Math.round(Math.min(34, W * 0.045)) + "px 'Courier New', monospace";
     ctx.fillStyle = "#fff8e0";
-    ctx.fillText(S.screenFlash.icon + " " + S.screenFlash.label, W / 2, H * 0.24);
+    const sfW = ctx.measureText(S.screenFlash.label).width;
+    drawPowerupIcon(ctx, S.screenFlash.type, W / 2 - sfW / 2 - 26, H * 0.24, 40, S.time);
+    ctx.fillText(S.screenFlash.label, W / 2 + 14, H * 0.24);
     ctx.globalAlpha = 1;
   }
   /* Viñeta final. */
@@ -1624,7 +1992,38 @@ function drawMinimap() {
 /* ---------- Interfaz (menú, HUD, fin) ---------- */
 const $ = id => document.getElementById(id);
 
+/* Menú v1.3 animado: monigotes vivos en su tarjeta (el elegido gira
+   y salta), arenas en carrusel con vista previa viva (terreno real,
+   círculo pulsante, pájaros, su monigote) y leyenda de power-ups. */
+let menuCharAnims = [], menuMapAnims = [], menuLegendAnims = [];
+const menuTerrainCache = {};
+function menuTerrain(m) {
+  if (!menuTerrainCache[m.id]) menuTerrainCache[m.id] = buildTerrain(m);
+  return menuTerrainCache[m.id];
+}
+function buildMenuPixels() {
+  const wrap = document.querySelector(".menu-pixels");
+  if (!wrap || wrap.children.length) return;
+  const colors = ["#ffd23f", "#ff5d5d", "#57e6ff", "#8be9c9", "#c9b8ff"];
+  for (let i = 0; i < 26; i++) {
+    const el = document.createElement("i");
+    const size = 4 + Math.random() * 8;
+    el.style.left = Math.random() * 100 + "%";
+    el.style.top = "100%";
+    el.style.width = el.style.height = size + "px";
+    el.style.background = el.style.color = colors[i % colors.length];
+    el.style.animationDuration = 9 + Math.random() * 14 + "s";
+    el.style.animationDelay = -Math.random() * 16 + "s";
+    wrap.appendChild(el);
+  }
+}
+function centerInCarousel(el, card) {
+  if (!el || !card) return;
+  el.scrollLeft = Math.max(0, card.offsetLeft - el.clientWidth / 2 + card.clientWidth / 2);
+}
+
 function refreshMenu() {
+  buildMenuPixels();
   const lvl = profileLevel(S.profile);
   $("profile-level").textContent = "⭐ Nivel " + lvl;
   const cur = XP_LEVELS[Math.min(lvl, XP_LEVELS.length) - 1];
@@ -1632,19 +2031,26 @@ function refreshMenu() {
   $("xp-bar").style.width = next ? clamp(Math.round((S.profile.xp - cur) / (next - cur) * 100), 0, 100) + "%" : "100%";
   $("xp-text").textContent = next ? S.profile.xp + " / " + next + " XP" : S.profile.xp + " XP (máx)";
 
-  /* Si el monigote elegido quedó bloqueado (p. ej. migración), vuelve al Vaquero. */
   if (!charUnlocked(CHARACTERS[S.selChar], S.profile)) S.selChar = 0;
 
-  const charsEl = $("chars"); charsEl.innerHTML = "";
+  const charsEl = $("chars"), mapsEl = $("maps");
+  const charsScroll = charsEl.scrollLeft, mapsScroll = mapsEl.scrollLeft;
+  charsEl.innerHTML = ""; mapsEl.innerHTML = "";
+  menuCharAnims = []; menuMapAnims = []; menuLegendAnims = [];
+  let selCharCard = null, selMapCard = null;
+
   CHARACTERS.forEach((ch, i) => {
     const locked = !charUnlocked(ch, S.profile);
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "card" + (i === S.selChar ? " selected" : "") + (locked ? " locked" : "");
+    btn.setAttribute("aria-label", ch.name + (locked ? " bloqueado" : ""));
     const cv = document.createElement("canvas");
-    cv.width = 72; cv.height = 84;
-    drawSprite(cv.getContext("2d"), ch, 36, 80, 5, false, locked ? 0.35 : 1);
+    cv.width = 104; cv.height = 96;
     btn.appendChild(cv);
+    const fake = makeEntity(i, 0, false, ch.name, 0, 0);
+    fake.ammo = ch.mag; fake.sinceShot = 9; fake.reloadT = 0; fake.muzzleT = 0;
+    menuCharAnims.push({ cv, ctx: cv.getContext("2d"), e: fake, idx: i, locked });
     const info = document.createElement("div");
     info.innerHTML = "<div class='name'>" + ch.name + "</div>" +
       "<div class='weapon'>" + ch.weapon + " · 🔫" + ch.mag + "</div>" +
@@ -1654,27 +2060,18 @@ function refreshMenu() {
     btn.appendChild(info);
     btn.onclick = () => { if (!locked) { S.selChar = i; refreshMenu(); } };
     charsEl.appendChild(btn);
+    if (i === S.selChar) selCharCard = btn;
   });
 
-  const mapsEl = $("maps"); mapsEl.innerHTML = "";
   MAPS.forEach((m, i) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "card" + (i === S.selMap ? " selected" : "");
+    btn.setAttribute("aria-label", m.name);
     const cv = document.createElement("canvas");
-    cv.width = 84; cv.height = 84;
-    const c2 = cv.getContext("2d");
-    const terrain = buildTerrain(m);
-    c2.fillStyle = m.groundA;
-    c2.beginPath(); c2.arc(42, 42, 40, 0, Math.PI * 2); c2.fill();
-    if (terrain.canvas) {
-      c2.save();
-      c2.beginPath(); c2.arc(42, 42, 40, 0, Math.PI * 2); c2.clip();
-      c2.imageSmoothingEnabled = false;
-      c2.drawImage(terrain.canvas, 2, 2, 80, 80);
-      c2.restore();
-    }
+    cv.width = 176; cv.height = 104;
     btn.appendChild(cv);
+    menuMapAnims.push({ cv, ctx: cv.getContext("2d"), map: m, idx: i });
     const owner = charById(m.charId);
     const wonHere = (S.profile.winsByMap[m.id] || 0) >= 1;
     const info = document.createElement("div");
@@ -1684,12 +2081,137 @@ function refreshMenu() {
     btn.appendChild(info);
     btn.onclick = () => { S.selMap = i; refreshMenu(); };
     mapsEl.appendChild(btn);
+    if (i === S.selMap) selMapCard = btn;
   });
+
+  const legend = $("power-legend");
+  if (legend) {
+    legend.innerHTML = "";
+    for (const type of Object.keys(POWERUPS)) {
+      const chip = document.createElement("div");
+      chip.className = "legend-chip";
+      chip.style.borderColor = POWERUPS[type].color;
+      const cv = document.createElement("canvas");
+      cv.width = 34; cv.height = 34;
+      chip.appendChild(cv);
+      const label = document.createElement("span");
+      label.textContent = POWERUPS[type].label;
+      chip.appendChild(label);
+      legend.appendChild(chip);
+      menuLegendAnims.push({ cv, ctx: cv.getContext("2d"), type });
+    }
+  }
 
   document.querySelectorAll(".mode").forEach(b => {
     b.classList.toggle("selected", b.dataset.mode === S.mode);
     b.onclick = () => { S.mode = b.dataset.mode; refreshMenu(); };
   });
+
+  charsEl.scrollLeft = charsScroll; mapsEl.scrollLeft = mapsScroll;
+  requestAnimationFrame(() => {
+    centerInCarousel(charsEl, selCharCard);
+    centerInCarousel(mapsEl, selMapCard);
+  });
+  drawMenuAnimations(performance.now() / 1000);
+}
+
+function drawMenuAnimations(t) {
+  if (S.screen !== "menu") return;
+  for (const a of menuCharAnims) {
+    const c = a.ctx, e = a.e, selected = a.idx === S.selChar;
+    c.clearRect(0, 0, a.cv.width, a.cv.height);
+    /* Pedestal con resplandor; el elegido brilla más. */
+    const glow = c.createRadialGradient(52, 82, 2, 52, 82, 46);
+    glow.addColorStop(0, selected ? "rgba(255,210,63,0.5)" : "rgba(139,124,196,0.28)");
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = glow;
+    c.beginPath(); c.arc(52, 82, 46, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "rgba(10,6,20,0.5)";
+    c.beginPath(); c.ellipse(52, 86, 30, 7, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = selected ? "#ffd23f" : "#574b8a"; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(52, 86, 30, 7, 0, 0, Math.PI * 2); c.stroke();
+    if (selected) {
+      /* Gira sobre sí mismo, anda en el sitio y salta de alegría. */
+      e.angle = t * (Math.PI * 2 / 2.6);
+      e.vx = Math.cos(e.angle) * 150; e.vy = Math.sin(e.angle) * 60;
+      e.stepPhase = t * 2.6; e.walkT = t;
+      e.muzzleT = (t % 2.6) > 2.35 ? 0.07 : 0;
+    } else {
+      e.angle = Math.PI / 2 + Math.sin(t * 0.9 + a.idx * 1.7) * 0.65;
+      e.vx = 0; e.vy = 0; e.muzzleT = 0;
+      e.walkT = t + a.idx;
+    }
+    const jump = selected ? Math.abs(Math.sin(t * 4.2)) * 11 : 0;
+    c.save();
+    if (a.locked) c.globalAlpha = 0.55;
+    drawMonigote(c, e, 52, 76 - jump, 1.5);
+    c.restore();
+    if (a.locked) {
+      c.font = "26px serif"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText("🔒", 52, 34 + Math.sin(t * 2 + a.idx) * 2);
+    }
+  }
+
+  for (const a of menuMapAnims) {
+    const c = a.ctx, m = a.map, selected = a.idx === S.selMap;
+    const W2 = a.cv.width, H2 = a.cv.height, cx = W2 / 2, cy = H2 / 2, R = 48;
+    c.clearRect(0, 0, W2, H2);
+    const bg = c.createRadialGradient(cx, cy, 4, cx, cy, 78);
+    bg.addColorStop(0, selected ? "rgba(255,210,63,0.34)" : "rgba(87,75,138,0.3)");
+    bg.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = bg; c.fillRect(0, 0, W2, H2);
+    /* Arena viva: suelo, terreno real y círculo que respira. */
+    c.save();
+    c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.clip();
+    c.fillStyle = m.groundA; c.fillRect(cx - R, cy - R, R * 2, R * 2);
+    c.fillStyle = m.groundB;
+    for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 4; gx++) {
+      if ((gx + gy) % 2) c.fillRect(cx - R + gx * R / 2, cy - R + gy * R / 2, R / 2, R / 2);
+    }
+    const terrain = menuTerrain(m);
+    if (terrain.canvas) {
+      c.imageSmoothingEnabled = false;
+      c.drawImage(terrain.canvas, cx - R, cy - R, R * 2, R * 2);
+    }
+    const ringR = R * (0.86 + Math.sin(t * 1.4 + a.idx) * 0.07);
+    c.strokeStyle = "rgba(200,30,40,0.4)"; c.lineWidth = R - ringR;
+    c.beginPath(); c.arc(cx, cy, (R + ringR) / 2, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = "#57e6ff"; c.lineWidth = 2; c.setLineDash([5, 4]);
+    c.lineDashOffset = -t * 14;
+    c.beginPath(); c.arc(cx, cy, ringR, 0, Math.PI * 2); c.stroke();
+    c.setLineDash([]);
+    /* Pájaros cruzando la vista previa. */
+    c.strokeStyle = "rgba(20,14,34,0.85)"; c.lineWidth = 2; c.lineCap = "round";
+    for (let i = 0; i < 3; i++) {
+      const bx = cx - R + ((t * (13 + i * 4) + i * 37 + a.idx * 19) % (R * 2 + 24)) - 12;
+      const by = cy - 26 + i * 13 + Math.sin(t * 3 + i * 2) * 3;
+      const flap = Math.sin(t * 16 + i * 2.4) * 4;
+      c.beginPath();
+      c.moveTo(bx - 7, by - flap); c.quadraticCurveTo(bx, by + 3, bx, by);
+      c.quadraticCurveTo(bx, by + 3, bx + 7, by - flap);
+      c.stroke();
+    }
+    c.restore();
+    c.strokeStyle = selected ? "#ffd23f" : "#f4ead5";
+    c.lineWidth = selected ? 3.5 : 2;
+    c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke();
+    /* Su monigote, botando en la esquina de su arena. */
+    const owner = charById(m.charId);
+    const bob = Math.abs(Math.sin(t * 3.4 + a.idx * 1.3)) * 5;
+    drawSprite(c, owner, cx + R - 12, cy + R - 2 - bob, 2.6, false, 1);
+  }
+
+  for (const a of menuLegendAnims) {
+    const c = a.ctx;
+    c.clearRect(0, 0, a.cv.width, a.cv.height);
+    const bob = Math.sin(t * 3 + a.type.length) * 2;
+    const halo = c.createRadialGradient(17, 17 + bob, 1, 17, 17 + bob, 16);
+    halo.addColorStop(0, POWERUPS[a.type].color + "66");
+    halo.addColorStop(1, POWERUPS[a.type].color + "00");
+    c.fillStyle = halo;
+    c.beginPath(); c.arc(17, 17 + bob, 16, 0, Math.PI * 2); c.fill();
+    drawPowerupIcon(c, a.type, 17, 17 + bob, 25, t);
+  }
 }
 
 function updateHud() {
@@ -1709,15 +2231,21 @@ function updateHud() {
   const ammoEl = $("ammo");
   if (ammoEl) {
     const full = Math.floor(p.ammo);
-    const regen = p.ammo < p.char.mag && p.sinceShot >= p.char.regenDelay;
-    ammoEl.textContent = "🔫 " + "▮".repeat(full) + "▯".repeat(Math.max(0, p.char.mag - full)) +
-      " " + full + "/" + p.char.mag + (regen ? "  ⟳" : p.ammo < 1 ? "  ⏳" : "");
-    ammoEl.className = p.ammo < 1 ? "reloading" : p.ammo <= 1.99 ? "low-ammo" : "";
+    const regen = p.ammo < p.char.mag && p.sinceShot >= p.char.regenDelay && p.reloadT <= 0;
+    if (p.reloadT > 0) {
+      const done = Math.round((1 - p.reloadT / Math.max(0.01, p.reloadTotal)) * p.char.mag);
+      ammoEl.textContent = "↻ RECARGA COMPLETA " + "▮".repeat(done) +
+        "▯".repeat(Math.max(0, p.char.mag - done)) + " " + p.reloadT.toFixed(1) + "s";
+      ammoEl.className = "full-reload";
+    } else {
+      ammoEl.textContent = "🔫 " + "▮".repeat(full) + "▯".repeat(Math.max(0, p.char.mag - full)) +
+        " " + full + "/" + p.char.mag + (regen ? "  ⟳" : p.ammo < 1 ? "  ⏳" : "");
+      ammoEl.className = p.ammo < 1 ? "reloading" : p.ammo <= 1.99 ? "low-ammo" : "";
+    }
   }
   const fx = [];
   if (p.speedT > 0) fx.push("⚡ " + p.speedT.toFixed(0) + "s");
   if (p.shieldT > 0) fx.push("🛡️ " + p.shieldT.toFixed(0) + "s");
-  if (p.invisT > 0) fx.push("👻 " + p.invisT.toFixed(0) + "s");
   if (p.buildT > 0) fx.push("🧱 " + p.buildT.toFixed(0) + "s");
   if (p.demoT > 0) fx.push("💥 " + p.demoT.toFixed(0) + "s");
   if (p.pierceT > 0) fx.push("🏹 " + p.pierceT.toFixed(0) + "s");
@@ -1861,6 +2389,7 @@ function init() {
   refreshMenu();
   let last = performance.now();
   const frame = now => {
+    noteFrameTime(now - last);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (S.screen === "playing") {
@@ -1868,7 +2397,8 @@ function init() {
       update(dt);
       updateHud();
     }
-    if (S.screen !== "menu") render();
+    if (S.screen === "menu") drawMenuAnimations(now / 1000);
+    else render();
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -1885,8 +2415,13 @@ if (typeof module !== "undefined" && module.exports) {
     hasLineOfSight, circleRadiusAt, levelForXp, orientationIndex,
     buildTerrain, solidAt, solidCell, damageCell, damageTerrainAt, createWallAt,
     normalizeProfile, profileLevel, charUnlocked, charLockText, charById, mapById,
-    makeEntity, updateAmmo, burstDps, sustainedDps, spreadFor, classifyTap,
+    makeEntity, updateAmmo, burstDps, sustainedDps, emptySustainedDps,
+    fullReloadTime, firstBulletWait, spreadFor, classifyTap,
     stepVelocity, critterFleeRadius, updateCritters, shoot, MATCH_SECONDS, VIEW_W,
+    POWERUPS, weightedPowerupType, viewHeightFor,
+    MAX_PARTICLES, MAX_LIGHTS, MAX_DEATH_FX, particleBudget, lightBudget,
+    noteFrameTime, addParticle, addLight, addSparks, burst,
+    spawnDeathFx, updateDeathFx,
     S, startMatch, update,
   };
 }
