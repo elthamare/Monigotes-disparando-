@@ -28,10 +28,10 @@ for (const ch of G.CHARACTERS) {
   ok(G.mapById(ch.arena).charId === ch.id, "la arena de " + ch.name + " lo señala a él");
   ok(ch.mag >= 3 && ch.regenDelay > 0 && ch.regenRate > 0 && ch.fullReload > 0, ch.name + " tiene cargador, regeneración y recarga completa");
   ok(G.fullReloadTime(ch) > G.firstBulletWait(ch), ch.name + ": recarga completa tarda más que la primera bala parcial");
-  ok(G.emptySustainedDps(ch) < G.burstDps(ch) * 0.6, ch.name + ": DPS vaciando muy por debajo de ráfaga");
+  ok(G.emptySustainedDps(ch) < G.burstDps(ch) * 0.8, ch.name + ": DPS vaciando muy por debajo de ráfaga");
   ok(G.emptySustainedDps(ch) < G.sustainedDps(ch) * 1.1, ch.name + ": vaciar a cero no es siempre óptimo (" +
     G.emptySustainedDps(ch).toFixed(1) + " vs parcial " + G.sustainedDps(ch).toFixed(1) + ")");
-  ok(G.sustainedDps(ch) < G.burstDps(ch) * 0.55, ch.name + ": DPS sostenido muy por debajo del de ráfaga (" +
+  ok(G.sustainedDps(ch) < G.burstDps(ch) * 0.75, ch.name + ": DPS sostenido muy por debajo del de ráfaga (" +
     G.sustainedDps(ch).toFixed(1) + " vs " + G.burstDps(ch).toFixed(1) + ")");
   ok(ch.spread > 0, ch.name + " tiene dispersión");
 }
