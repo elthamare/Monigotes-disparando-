@@ -142,6 +142,8 @@ export function sanitizeInput(msg) {
     firing: !!(msg && msg.firing === true),
     quick: !!(msg && msg.quick === true),
     dash: !!(msg && msg.dash === true),
+    dashX: clampNum(msg && msg.dashX, -1, 1, 0),
+    dashY: clampNum(msg && msg.dashY, -1, 1, 0),
   };
 }
 export const NEUTRAL_INPUT = Object.freeze(

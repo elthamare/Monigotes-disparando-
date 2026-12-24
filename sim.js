@@ -1780,7 +1780,9 @@ function update(dt) {
       if (len > 1) { mx /= len; my /= len; }
       if (inp.dash) {
         inp.dash = false;
-        tryDash(e, mx || Math.cos(e.angle), my || Math.sin(e.angle));
+        const dx = isFinite(inp.dashX) && (inp.dashX || inp.dashY) ? inp.dashX : (mx || Math.cos(e.angle));
+        const dy = isFinite(inp.dashY) && (inp.dashX || inp.dashY) ? inp.dashY : (my || Math.sin(e.angle));
+        tryDash(e, dx, dy);
       }
       moveEntity(e, mx, my, dt);
       if (inp.quick) {
@@ -1951,9 +1953,13 @@ function update(dt) {
     S.screenFlash.life -= dt;
     if (S.screenFlash.life <= 0) S.screenFlash = null;
   }
-  const focus = S.focusHold || spectateTarget();
-  S.camX += (focus.x - S.camX) * Math.min(1, dt * 6);
-  S.camY += (focus.y - S.camY) * Math.min(1, dt * 6);
+  const freeCam = S.player && !S.player.alive && !(S.player.respawnT > 0) &&
+    !S.entities.some(e => e !== S.player && e.team === S.player.team && e.alive);
+  if (!freeCam) {
+    const focus = S.focusHold || spectateTarget();
+    S.camX += (focus.x - S.camX) * Math.min(1, dt * 6);
+    S.camY += (focus.y - S.camY) * Math.min(1, dt * 6);
+  }
   S.shake = Math.max(0, S.shake - dt * 26);
 
   const teams = aliveTeams();
@@ -2014,7 +2020,7 @@ function setInput(id, input) {
   e.input.aim = isFinite(input.aim) ? input.aim : null;
   e.input.firing = !!input.firing;
   if (input.quick) e.input.quick = true;
-  if (input.dash) e.input.dash = true;
+  if (input.dash) { e.input.dash = true; e.input.dashX = num(input.dashX, -1, 1); e.input.dashY = num(input.dashY, -1, 1); }
   return true;
 }
 function addPlayer(p) {

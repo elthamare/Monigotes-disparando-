@@ -30,7 +30,7 @@ function cosmeticUnlocked(cos, profile) { return profileLevel(profile) >= cos.le
 const input = {
   moveX: 0, moveY: 0, aimX: 0, aimY: 0, firing: false, aimAngle: null, aiming: false,
   keys: {}, mouseX: 0, mouseY: 0, mouseDown: false,
-  joyMove: null, joyAim: null, pendingAim: null, quickShot: false,
+  joyMove: null, joyAim: null, pendingAim: null, quickShot: false, dashX: 0, dashY: 0, camDrag: null,
   dashQueued: false, lastMoveTapT: -9999,
   mouseDownT: 0, mouseStartX: 0, mouseStartY: 0, mouseMoved: 0,
 };
@@ -1639,7 +1639,9 @@ function updateHud() {
   spec.classList.toggle("hidden", p.alive);
   if (!p.alive) spec.textContent = p.respawnT > 0
     ? "💀 Reapareces en " + Math.ceil(p.respawnT) + "s · vidas restantes: " + p.lives
-    : "👀 Espectador: sigue tu compañero";
+    : S.entities.some(e => e !== p && e.team === p.team && e.alive)
+      ? "👀 Espectador: la cámara sigue a tu compañero"
+      : "👀 Has caído: arrastra para mover la cámara y ver la partida";
   if (p.lives !== undefined && (S.livesPerPlayer || 1) > 1) {
     $("hp-text").textContent += "  ❤️×" + (p.lives + (p.alive ? 1 : 0));
   }
@@ -1700,9 +1702,15 @@ function setupInput() {
       return;
     }
     const joy = { id: ev.pointerId, ox: ev.clientX, oy: ev.clientY, x: ev.clientX, y: ev.clientY, t0: ev.timeStamp };
+    if (S.player && !S.player.alive && !(S.player.respawnT > 0) &&
+        !S.entities.some(e => e !== S.player && e.team === S.player.team && e.alive)) {
+      input.camDrag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+      return;
+    }
     if (ev.clientX < W / 2) {
-      /* Doble toque en el lado de movimiento = dash. */
-      if (ev.timeStamp - input.lastMoveTapT < 340) input.dashQueued = true;
+      /* Doble toque = esquiva en la dirección en que muevas el
+         segundo toque; si lo sueltas sin mover, en la de avance. */
+      joy.dashSwipe = ev.timeStamp - input.lastMoveTapT < 340;
       input.lastMoveTapT = ev.timeStamp;
       input.joyMove = joy;
     }
@@ -1711,6 +1719,7 @@ function setupInput() {
   canvas.addEventListener("pointermove", ev => {
     if (ev.pointerType === "mouse") {
       input.mouseX = ev.clientX; input.mouseY = ev.clientY;
+      if (input.mouseDown && ev.buttons === 0) input.mouseDown = false;
       if (input.mouseDown) {
         input.mouseMoved = Math.max(input.mouseMoved,
           Math.hypot(ev.clientX - input.mouseStartX, ev.clientY - input.mouseStartY));
@@ -1719,6 +1728,19 @@ function setupInput() {
     }
     for (const joy of [input.joyMove, input.joyAim]) {
       if (joy && joy.id === ev.pointerId) { joy.x = ev.clientX; joy.y = ev.clientY; }
+    }
+    if (input.joyMove && input.joyMove.dashSwipe && input.joyMove.id === ev.pointerId) {
+      const dx = ev.clientX - input.joyMove.ox, dy = ev.clientY - input.joyMove.oy;
+      if (Math.hypot(dx, dy) > 24) {
+        input.dashQueued = true; input.dashX = dx; input.dashY = dy;
+        input.joyMove.dashSwipe = false;
+      }
+    }
+    if (input.camDrag && input.camDrag.id === ev.pointerId) {
+      const scale = W / VIEW_W;
+      S.camX -= (ev.clientX - input.camDrag.x) / scale;
+      S.camY -= (ev.clientY - input.camDrag.y) / scale;
+      input.camDrag.x = ev.clientX; input.camDrag.y = ev.clientY;
     }
     /* Arrastrar en la mitad derecha = joystick de apuntado al instante. */
     if (input.pendingAim && input.pendingAim.id === ev.pointerId) {
@@ -1738,7 +1760,11 @@ function setupInput() {
       input.mouseDown = false;
       return;
     }
-    if (input.joyMove && input.joyMove.id === ev.pointerId) input.joyMove = null;
+    if (input.camDrag && input.camDrag.id === ev.pointerId) input.camDrag = null;
+    if (input.joyMove && input.joyMove.id === ev.pointerId) {
+      if (input.joyMove.dashSwipe) { input.dashQueued = true; input.dashX = 0; input.dashY = 0; }
+      input.joyMove = null;
+    }
     if (input.joyAim && input.joyAim.id === ev.pointerId) input.joyAim = null;
     if (input.pendingAim && input.pendingAim.id === ev.pointerId) {
       const pa = input.pendingAim;
@@ -1751,6 +1777,8 @@ function setupInput() {
   canvas.addEventListener("pointercancel", release);
   canvas.addEventListener("lostpointercapture", release);
   window.addEventListener("pointerup", release);
+  window.addEventListener("mouseup", release);
+  document.addEventListener("visibilitychange", () => { input.mouseDown = false; });
   window.addEventListener("pointercancel", release);
   window.addEventListener("blur", () => {
     input.joyMove = null; input.joyAim = null; input.pendingAim = null;
@@ -1832,9 +1860,9 @@ function pollInput() {
     mx: input.moveX, my: input.moveY,
     aim: input.aiming ? input.aimAngle : null,
     firing: input.firing,
-    quick: input.quickShot, dash: input.dashQueued,
+    quick: input.quickShot, dash: input.dashQueued, dashX: input.dashX, dashY: input.dashY,
   };
-  input.quickShot = false; input.dashQueued = false;
+  input.quickShot = false; input.dashQueued = false; input.dashX = 0; input.dashY = 0;
   if (online.active) {
     if (typeof MonigotesNet !== "undefined") MonigotesNet.sendInput(inp);
     /* Predicción local mínima de la mirada para la línea de apuntado. */
@@ -2019,9 +2047,13 @@ function clientFxUpdate(dt) {
     S.fogMemory[i].t -= dt;
     if (S.fogMemory[i].t <= 0) S.fogMemory.splice(i, 1);
   }
-  const focus = S.focusHold || sim.spectateTarget();
-  S.camX += (focus.x - S.camX) * Math.min(1, dt * 6);
-  S.camY += (focus.y - S.camY) * Math.min(1, dt * 6);
+  const freeCam = S.player && !S.player.alive && !(S.player.respawnT > 0) &&
+    !S.entities.some(e => e !== S.player && e.team === S.player.team && e.alive);
+  if (!freeCam) {
+    const focus = S.focusHold || sim.spectateTarget();
+    S.camX += (focus.x - S.camX) * Math.min(1, dt * 6);
+    S.camY += (focus.y - S.camY) * Math.min(1, dt * 6);
+  }
   S.shake = Math.max(0, S.shake - dt * 26);
   Sound.updateMusic(S.screen === "playing");
 }

@@ -142,7 +142,7 @@ const SERVER_URL =
   let lastInputAt = 0;
   let pendingInput = null;
   let pendingQuick = false;
-  let pendingDash = false;
+  let pendingDash = false, pendingDashX = 0, pendingDashY = 0;
   let inputTimer = null;
 
   /* ---------------- Utilidades ---------------- */
@@ -940,7 +940,7 @@ const SERVER_URL =
   function sendInput(input) {
     if (!input || state.phase !== "playing" || !state.connected) return false;
     if (input.quick) pendingQuick = true;
-    if (input.dash) pendingDash = true;
+    if (input.dash) { pendingDash = true; pendingDashX = input.dashX || 0; pendingDashY = input.dashY || 0; }
     pendingInput = {
       mx: clamp(Number(input.mx != null ? input.mx : input.moveX) || 0, -1, 1),
       my: clamp(Number(input.my != null ? input.my : input.moveY) || 0, -1, 1),
@@ -971,7 +971,7 @@ const SERVER_URL =
       aim: pendingInput.aim == null ? null : Math.round(pendingInput.aim * 10000) / 10000,
       firing: pendingInput.firing,
       quick: pendingQuick,
-      dash: pendingDash,
+      dash: pendingDash, dashX: pendingDashX, dashY: pendingDashY,
     };
     const json = JSON.stringify(body);
     const changed = json !== lastInputJson;
