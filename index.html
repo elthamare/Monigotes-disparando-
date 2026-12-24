@@ -28,6 +28,7 @@
   </div>
   <div id="circle-warn" class="hidden">⚠️ ¡El círculo se cierra!</div>
   <div id="spectate" class="hidden">👀 Espectador: sigue tu compañero</div>
+  <div id="net-hud-status" class="hidden" role="status" aria-live="polite"></div>
   <button id="btn-quit" type="button" aria-label="Salir al menú">✕</button>
 </div>
 
@@ -60,11 +61,30 @@
       <button type="button" class="mode selected" data-mode="solo">🧍 Solo<br><small>tú contra 14 bots</small></button>
       <button type="button" class="mode" data-mode="duos">👯 Dúos<br><small>tú + compañero contra 7 parejas</small></button>
     </div>
-    <button id="btn-play" type="button">▶ ¡A DISPARAR!</button>
+  </section>
+
+  <!-- net.js engancha crear/unirse/compartir; btn-play sigue siendo el
+       arranque local de game.js (solo contra bots, modo elegido arriba). -->
+  <section class="menu-section play-section">
+    <h2>4 · ¡A jugar!</h2>
+    <label class="sr-only" for="player-name">Tu nombre (opcional)</label>
+    <input id="player-name" type="text" maxlength="16" autocomplete="nickname"
+           autocapitalize="words" spellcheck="false"
+           placeholder="Tu nombre (opcional)">
+    <button id="btn-play" type="button" class="big-action big-action-solo">▶ Jugar solo<small>contra bots, sin esperar a nadie</small></button>
+    <button id="btn-create-room" type="button" class="big-action big-action-create">👥 Crear sala con amigos<small>te doy un código para compartir</small></button>
+    <div class="join-row">
+      <label class="sr-only" for="join-code">Código de la sala</label>
+      <input id="join-code" type="text" maxlength="12" autocomplete="off"
+             autocapitalize="characters" spellcheck="false" enterkeyhint="go"
+             placeholder="MONI-0000" aria-describedby="net-status">
+      <button id="btn-join-room" type="button" class="big-action big-action-join">🔑 Unirse a una sala</button>
+    </div>
+    <p id="net-status" class="net-status" role="status" aria-live="polite"></p>
   </section>
 
   <section class="menu-section settings-section">
-    <h2>4 · Ajustes</h2>
+    <h2>5 · Ajustes</h2>
     <div id="difficulty-row">
       <span class="settings-label">Bots:</span>
       <button type="button" class="setting-btn" data-difficulty="facil">😌 Fácil</button>
@@ -94,16 +114,77 @@
   </details>
 </div>
 
+<!-- Sala con amigos: la rellena y la muestra/oculta net.js. -->
+<div id="lobby" class="hidden" role="dialog" aria-modal="true" aria-labelledby="lobby-title">
+  <div class="lobby-box">
+    <div class="lobby-col lobby-col-main">
+      <h1 id="lobby-title">👥 Sala con amigos</h1>
+      <p class="lobby-code-label">Código de la sala</p>
+      <button id="lobby-code" type="button" title="Toca para copiar el código">MONI-0000</button>
+      <button id="btn-share-room" type="button" class="big-action big-action-create">📲 Compartir enlace</button>
+      <p class="lobby-hint">Mándaselo a tus amigos: entran directos, sin configurar nada.</p>
+      <h2 id="lobby-players-title">Jugadores</h2>
+      <ul id="lobby-players"></ul>
+    </div>
+
+    <div class="lobby-col lobby-col-config">
+      <div class="lobby-field">
+        <span class="lobby-field-label" id="lobby-char-label">Tu monigote</span>
+        <div class="stepper" role="group" aria-labelledby="lobby-char-label">
+          <button id="btn-char-prev" type="button" aria-label="Monigote anterior">◀</button>
+          <span id="lobby-char-name" class="stepper-value">—</span>
+          <button id="btn-char-next" type="button" aria-label="Monigote siguiente">▶</button>
+        </div>
+      </div>
+
+      <div class="lobby-field">
+        <span class="lobby-field-label" id="lobby-map-label">Arena</span>
+        <div class="stepper" role="group" aria-labelledby="lobby-map-label">
+          <button id="btn-map-prev" type="button" aria-label="Arena anterior">◀</button>
+          <span id="lobby-map-name" class="stepper-value">—</span>
+          <button id="btn-map-next" type="button" aria-label="Arena siguiente">▶</button>
+        </div>
+      </div>
+
+      <div class="lobby-field">
+        <span class="lobby-field-label" id="lobby-mode-label">Modo</span>
+        <div class="chip-row" role="group" aria-labelledby="lobby-mode-label">
+          <button type="button" class="lobby-chip" data-lobby-mode="solo">🧍 Solo</button>
+          <button type="button" class="lobby-chip" data-lobby-mode="duos">👯 Dúos</button>
+        </div>
+      </div>
+
+      <div class="lobby-field">
+        <span class="lobby-field-label" id="lobby-difficulty-label">Bots que rellenan</span>
+        <div class="chip-row" role="group" aria-labelledby="lobby-difficulty-label">
+          <button type="button" class="lobby-chip" data-lobby-difficulty="facil">😌 Fácil</button>
+          <button type="button" class="lobby-chip" data-lobby-difficulty="normal">🙂 Normal</button>
+          <button type="button" class="lobby-chip" data-lobby-difficulty="dificil">😤 Difícil</button>
+        </div>
+      </div>
+
+      <p id="lobby-host-note" class="lobby-hint"></p>
+      <button id="btn-start-room" type="button" class="big-action big-action-solo">▶ ¡Empezar partida!</button>
+      <p id="lobby-status" class="net-status" role="status" aria-live="polite"></p>
+      <button id="btn-leave-room" type="button" class="lobby-leave">✕ Salir de la sala</button>
+    </div>
+  </div>
+</div>
+
 <div id="end" class="hidden">
   <h1 id="end-title">🏆 ¡VICTORIA!</h1>
   <div id="end-stats"></div>
   <div id="end-unlocks"></div>
+  <p id="end-online-note" class="hidden"></p>
   <div class="end-buttons">
     <button id="btn-again" type="button">↻ Otra partida</button>
+    <button id="btn-rematch" type="button" class="hidden">↻ Revancha con amigos</button>
     <button id="btn-menu" type="button">Menú</button>
   </div>
 </div>
 
+<script src="sim.js"></script>
 <script src="game.js"></script>
+<script src="net.js"></script>
 </body>
 </html>

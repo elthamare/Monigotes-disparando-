@@ -1,12 +1,14 @@
 /* Monigotes disparando — service worker offline.
    IMPORTANTE: sube CACHE_VERSION en cada release o los visitantes
    seguirán viendo la versión cacheada anterior. */
-const CACHE_VERSION = "monigotes-v1.4.0";
+const CACHE_VERSION = "monigotes-v1.5.0";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./game.js",
+  "./sim.js",
+  "./net.js",
   "./manifest.webmanifest",
   "./icon.svg",
 ];

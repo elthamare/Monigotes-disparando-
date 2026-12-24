@@ -92,6 +92,7 @@ const spawnD = Math.hypot(p.x - G.S.entities[1].x, p.y - G.S.entities[1].y);
 ok(spawnD > 300, "los spawns vecinos no están pegados (" + spawnD.toFixed(0) + " u)");
 ok(p.ammo === p.char.mag, "empieza con el cargador lleno");
 p.fireCd = 0;
+p.wallSmashCd = 99; // aislar del ataque a muro en este test
 ok(G.shoot(p, 0, 1), "dispara con munición");
 ok(p.ammo === p.char.mag - 1, "cada disparo gasta una bala");
 /* Mientras sigues disparando no regenera. */
@@ -287,8 +288,8 @@ for (let t = 0; t <= 195; t += 5) {
       if (clear && !nearFeature && Math.hypot(xx, yy) < 1150) { pl.x = xx; pl.y = yy; break outer; }
     }
   }
-  pl.buildT = 9; pl.buildCd = 0; pl.ammo = pl.char.mag; pl.fireCd = 0;
-  for (const e of G.S.entities) if (e !== pl) { e.x = 1200; e.y = -1200; }
+  pl.buildT = 9; pl.buildCd = 0; pl.ammo = pl.char.mag; pl.fireCd = 0; pl.wallSmashCd = 99;
+  for (const e of G.S.entities) if (e !== pl) { e.x = 1200; e.y = -1200; e.human = true; e.connected = true; }
   const solidBefore = G.S.terrain.solidCount;
   ok(G.shoot(pl, -Math.PI / 2, 1), "dispara con power-up de muro");
   ok(pl.buildCd > 0, "levantar muro tiene enfriamiento");
@@ -316,7 +317,7 @@ for (let t = 0; t <= 195; t += 5) {
 {
   G.S.mode = "solo"; G.S.selChar = 0; G.S.selMap = 0; G.startMatch();
   const pl = G.S.player;
-  pl.x = 0; pl.y = 900; pl.ammo = pl.char.mag; pl.fireCd = 0; pl.doubleT = 9;
+  pl.x = 0; pl.y = 900; pl.ammo = pl.char.mag; pl.fireCd = 0; pl.doubleT = 9; pl.wallSmashCd = 99;
   G.S.bullets = [];
   G.shoot(pl, 0, 1);
   ok(G.S.bullets.length === 2, "disparo doble: dos proyectiles, mismo cargador");
@@ -472,7 +473,7 @@ for (const mode of ["solo", "duos"]) {
   G.S.mode = mode; G.S.selChar = 0; G.S.selMap = mode === "solo" ? 0 : 6;
   G.startMatch();
   ok(G.S.entities.length === (mode === "solo" ? 15 : 16), mode + ": número de monigotes");
-  G.S.player.isPlayer = false; // que juegue la IA: duración real de partida
+  G.S.player.isPlayer = false; G.S.player.human = false; // que juegue la IA
   const solidStart = G.S.terrain.solidCount;
   const teamsAlive = () => new Set(G.S.entities.filter(e => e.alive).map(e => e.team)).size;
   let steps = 0;
@@ -481,6 +482,87 @@ for (const mode of ["solo", "duos"]) {
   ok(G.S.time > 45 && G.S.time < 270, mode + ": duración cercana a 3 min (" + G.S.time.toFixed(0) + " s)");
   console.log("  " + mode + ": " + G.S.time.toFixed(0) + " s, celdas destruidas en partida: " +
     Math.max(0, solidStart - G.S.terrain.solidCount));
+}
+
+
+/* --- v1.5: ataque especial pegado a muro --- */
+{
+  const Sim = require("../sim.js");
+  const sim = Sim.createSim({ fx: false });
+  sim.startMatch({ mode: "solo", mapIdx: 0, charIdx: 0,
+    players: [{ id: "yo", name: "Yo", charIdx: 0 }] });
+  const me = sim.entityById("yo");
+  /* Muro artificial justo delante (este), jugador pegado. */
+  Sim.createWallArc(sim.S.terrain, me.x + 34, me.y, 0, []);
+  const solidBefore = sim.S.terrain.solidCount;
+  const ammoBefore = me.ammo;
+  me.fireCd = 0; me.wallSmashCd = 0;
+  ok(sim.shoot(me, 0, 1), "disparar pegado al muro activa el ataque especial");
+  ok(sim.S.bullets.length === 0, "el ataque especial no crea proyectil");
+  ok(me.ammo === ammoBefore - Sim.WALL_SMASH_AMMO, "cuesta 2 balas");
+  ok(me.wallSmashCd > 0, "tiene enfriamiento");
+  ok(sim.S.terrain.solidCount < solidBefore, "destruye más muro que un disparo (área 3x3)");
+  const evs = sim.drainEvents();
+  ok(evs.some(e => e.t === "wallSmash"), "emite evento wallSmash para efectos/sonido");
+  ok(evs.some(e => e.t === "sfx" && e.name === "wallSmash"), "sonido propio del ataque a muro");
+  /* Lejos del muro: disparo normal. */
+  me.x = 0; me.y = 1150; me.fireCd = 0; me.wallSmashCd = 0; me.ammo = me.char.mag;
+  Sim.clearDisc(sim.S.terrain, me.x, me.y, 220);
+  ok(sim.shoot(me, 0, 1) && sim.S.bullets.length > 0, "lejos del muro dispara normal");
+  /* Pegado pero apuntando a otro lado: disparo normal. */
+  Sim.createWallArc(sim.S.terrain, me.x + 34, me.y, 0, []);
+  me.fireCd = 0; me.wallSmashCd = 0; me.ammo = me.char.mag; sim.S.bullets = [];
+  ok(sim.shoot(me, Math.PI, 1) && sim.S.bullets.length > 0,
+    "pegado pero apuntando al lado contrario: disparo normal");
+  ok(Sim.WALL_SMASH_RANGE <= 60 && Sim.WALL_SMASH_CD > 0, "solo pegado/casi pegado, con enfriamiento");
+}
+/* --- v1.5: sonidos por arma --- */
+{
+  ok(G.WEAPON_SOUND_IDS.length === 8, "8 timbres de arma definidos");
+  ok(new Set(G.WEAPON_SOUND_IDS).size === 8, "timbres distintos por personaje");
+  for (const c of G.CHARACTERS) ok(G.WEAPON_SOUND_IDS.includes(c.id), c.name + " tiene sonido propio");
+  G.Sound.sfx("shoot", 0, "pirata"); G.Sound.sfx("wallSmash", 0, "vaquero");
+  ok(true, "sfx por arma y wallSmash sin AudioContext no rompen");
+}
+/* --- v1.5: bots de cualquier personaje + sim compartida --- */
+{
+  const Sim = require("../sim.js");
+  const seen = new Set();
+  for (let r = 0; r < 12; r++) {
+    const sim = Sim.createSim({ fx: false });
+    sim.startMatch({ mode: "solo", mapIdx: r % 8, charIdx: 0 });
+    for (const e of sim.S.entities) if (!e.human) seen.add(e.charIdx);
+  }
+  ok(seen.size === 8, "los bots salen de los 8 personajes, desbloqueados o no (" + seen.size + ")");
+  /* Dos instancias aisladas (salas distintas en el mismo Worker). */
+  const a = Sim.createSim({ fx: false }), b = Sim.createSim({ fx: false });
+  a.startMatch({ mode: "solo", mapIdx: 0, players: [{ id: "a1", name: "A", charIdx: 1 }] });
+  b.startMatch({ mode: "duos", mapIdx: 3, players: [{ id: "b1", name: "B", charIdx: 2 }] });
+  a.setInput("a1", { mx: 1, my: 0, aim: 0, firing: true });
+  for (let i = 0; i < 90; i++) { a.update(1 / 30); b.update(1 / 30); }
+  ok(a.S.map.id !== b.S.map.id && a.S.entities.length === 15 && b.S.entities.length === 16,
+    "instancias de simulación aisladas por sala");
+  const snap = a.snapshot();
+  ok(snap.entities.length === 15 && Array.isArray(snap.terrainChanges) &&
+     Array.isArray(snap.events), "snapshot serializable con deltas y eventos");
+  ok(JSON.stringify(snap).length < 60000, "snapshot ligero (" + JSON.stringify(snap).length + " bytes)");
+  /* Inputs tramposos saneados. */
+  a.setInput("a1", { mx: 99, my: -99, aim: NaN, firing: "sí", quick: 1, dash: 1 });
+  const inp = a.entityById("a1").input;
+  ok(inp.mx === 1 && inp.my === -1 && inp.aim === null, "inputs fuera de rango saneados");
+  /* Desconexión -> bot; reconexión -> humano. */
+  a.setHuman("a1", false, false);
+  ok(!a.entityById("a1").human, "desconectado pasa a bot");
+  a.setHuman("a1", true, true);
+  ok(a.entityById("a1").human && a.entityById("a1").connected, "reconectado recupera su monigote");
+  /* Indicador de apuntado: para en el muro. */
+  const t = Sim.buildTerrain(wallMap);
+  const end = Sim.aimLineEnd(-200, 0, 0, t, 300);
+  ok(end.hitWall && end.dist < 300, "la línea de apuntado para en el primer muro");
+  const end2 = Sim.aimLineEnd(-200, 400, 0, t, 300);
+  ok(!end2.hitWall && end2.dist === 300, "sin muro, la línea llega al alcance útil");
+  ok(G.aimLineColors(G.MAPS[0]).core !== G.aimLineColors(G.MAPS[5]).core,
+    "color de la línea adaptativo según escenario");
 }
 
 console.log("OK: " + n + " comprobaciones superadas");

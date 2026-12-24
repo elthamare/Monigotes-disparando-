@@ -2,6 +2,8 @@
 
 Battle royale de arena **twin-stick** con estilo retro pixel art. Quince monigotes entran en un escenario circular que se va cerrando; gana el último en pie. Partidas de unos 3 minutos.
 
+**Versión 1.5** (multijugador con amigos): salas con código y enlace directo para compartir por WhatsApp, servidor autoritativo en Cloudflare (Workers + Durable Objects, plan gratuito, coste cero) con bots rellenando huecos, ataque especial pegado a muro, timbre de sonido propio para cada arma, bots de cualquier personaje e indicador de apuntado con contraste por escenario. El modo local contra bots sigue funcionando sin conexión y todo se juega desde la web, sin APK ni configurar nada en el móvil.
+
 **Versión 1.4** (todo de golpe): niebla de línea de visión, muchos más obstáculos en racimos de cobertura, power-up de muro con alcance fijo y pared en arco, disparo doble y rebote, un par de teletransportes por arena y movilidad temática fija (plataformas de salto, tirolinas, tubos), sonido completo generado por WebAudio con música retro, feedback de combate (números de daño, indicador direccional, kill feed), dash con doble toque, caja de suministros a mitad de partida, bots con personalidad y selector de dificultad, estadísticas y cosméticos por nivel, clima/huellas/casquillos/marcas de quemado, vibración en móvil y PWA instalable sin conexión. Jugable en web contra bots (solo y dúos). Sin dependencias ni build: HTML, CSS y JavaScript vanilla, todo dibujado por código en canvas y sonido sintetizado, sin archivos de audio ni imágenes.
 
 ## Cómo jugar
@@ -17,8 +19,15 @@ En el menú eliges monigote, escenario y modo, y a disparar. Los monigotes está
 
 ### Modos
 
-- **Solo**: tú contra 14 bots. Gana el último en pie.
-- **Dúos**: tú y un compañero bot contra otras 7 parejas. Si tu compañero cae, queda como espectador (y tú también si caes antes que él: la cámara le sigue). No hay revivir. Gana el último equipo, aunque solo quede uno de los dos.
+Al entrar hay tres botones grandes, sin cuentas ni ajustes:
+
+- **▶ Jugar solo** (local, sin conexión): tú contra 14 bots, o dúos con compañero bot contra otras 7 parejas. Si tu compañero cae, queda como espectador (y tú también si caes antes que él: la cámara le sigue). No hay revivir. Gana el último equipo, aunque solo quede uno de los dos.
+- **👥 Crear sala con amigos**: te da un código tipo `MONI-4821` y un botón para compartir el enlace por WhatsApp. Tus amigos tocan el enlace y entran directos a tu sala. Tú eliges arena y modo (solo o dúos), cada uno elige su monigote entre los que tenga desbloqueados, y cuando estéis, pulsa **Empezar**. Los huecos hasta 15 (solo) o 16 (dúos) se rellenan con bots, así podéis empezar siendo dos. En dúos, los humanos se emparejan primero entre sí por orden de llegada.
+- **🔑 Unirse a una sala**: escribe el código que te pasen (o entra por el enlace, que ya lo trae). Nombre automático si no escribes ninguno.
+
+En multijugador el servidor simula la partida de verdad (posiciones, disparos, muros destruidos, círculo, bots) y cada móvil solo envía sus controles y dibuja lo que recibe: nadie puede hacer trampas desde su móvil y todos ven la misma partida. Si alguien se desconecta, su monigote pasa a control de un bot; si vuelve a entrar con el mismo enlace durante la partida, recupera su monigote si sigue vivo. La XP y las estadísticas se guardan en cada móvil como en local. Al terminar: resultados, revancha (volver al lobby) o salir.
+
+> El multijugador necesita el servidor de salas desplegado en Cloudflare (gratuito). Si aún no está activado, el menú lo dice y el modo local sigue funcionando igual. Despliegue paso a paso en [`server/README.md`](server/README.md).
 
 ### Controles
 
@@ -27,6 +36,8 @@ En el menú eliges monigote, escenario y modo, y a disparar. Los monigotes está
   - **Mantener y arrastrar**: joystick de apuntado y disparo dirigido, sin retraso al empezar a arrastrar.
 - **Escritorio**: WASD o flechas para moverte, ratón para apuntar; **clic corto** = disparo rápido asistido, **clic mantenido** (o arrastrado) = disparo dirigido.
 - **Dash/esquiva**: **doble toque** en la mitad izquierda (o **Shift/espacio** en escritorio) = impulso corto en tu dirección de movimiento, con enfriamiento de 2,6 s visible en el HUD (💨). No atraviesa muros. Los bots también lo usan para esquivar o salir de una recarga.
+- **Indicador de apuntado**: al apuntar aparece una línea transparente pero visible hacia donde vas a disparar, hasta el primer muro o 300 unidades, con color que contrasta según el escenario y punto final; si el muro está pegado y el ataque especial está listo, sale un 💥. Solo la ves tú.
+- **Ataque especial pegado a muro** 💥: si estás pegado o casi pegado a un muro (≤46 unidades desde tu borde) y disparas hacia él, en vez de disparo normal golpeas el muro: destruyes un área de **3×3 celdas** con daño alto en el centro (46, cae cualquier celda típica), con crujido, partículas y sacudida. Cuesta **2 balas** y tiene **1,1 s de enfriamiento**. Abre paso mucho más rápido que a tiros, pero te deja vendido pegado al muro y gasta munición: no sustituye a demoler desde lejos. Los bots lo usan de vez en cuando si un muro les bloquea el camino.
 - **Sin botón de recarga**: si te quedan balas, se regeneran solas al dejar de disparar un instante; si vacías el cargador a cero, entra una recarga completa más lenta que devuelve todas las balas de golpe (ver cálculo abajo). El arco rojo con ↻ sobre la cabeza y el aviso «RECARGA COMPLETA» en el HUD lo distinguen de la regeneración parcial ámbar.
 
 ### Reglas clave
@@ -49,7 +60,7 @@ En el menú eliges monigote, escenario y modo, y a disparar. Los monigotes está
 - **Movilidad temática fija** (dos elementos por arena, siempre en el mismo sitio, marcados en el minimapa): **plataformas de salto** ⬆ que te lanzan en arco sobre los muros, visible y vulnerable en vuelo (Templo, Luna, Bosque); **tirolinas** entre dos postes, rápidas pero en línea recta y expuesto (Desierto, Isla); **tubos** 🕳️ entrada-salida donde vas oculto y sales con ruido y destello (Estación, Castillo, Cueva).
 - **Caja de suministros** 📦: a los ~82 s cae en paracaídas cerca del centro del círculo, anunciada con aviso, sonido y marca pulsante en el minimapa. Quien la toca se cura +60 y gana un power-up fuerte (doble, demoledor, escudo o rebote). Es un punto caliente a mitad de partida.
 - **Feedback de combate**: números de daño al acertar, flecha roja que indica de dónde te disparan, viñeta roja pulsante con vida baja, destello dorado al eliminar y lista discreta de eliminaciones con nombres.
-- **Sonido y vibración**: todo el audio se sintetiza con WebAudio (disparos por arma atenuados por distancia, impactos, demolición, recogida, muerte, círculo, portales, saltos, tirolinas, tubos, dash, caja y música retro en bucle). Se desbloquea tras el primer toque/clic y se puede silenciar en Ajustes. En móvil, vibración al recibir daño y al eliminar, desactivable.
+- **Sonido y vibración**: todo el audio se sintetiza con WebAudio, con **timbre propio e inconfundible por arma** (revólver seco y metálico, escopeta grave y ancha, shuriken que silba, plasma que cae de tono, trabucazo enorme, orbe mágico con brillo, ballesta de cuerda y virote, pedrada que zumba, y crujido de piedra para el ataque a muro), atenuado por distancia, impactos, demolición, recogida, muerte, círculo, portales, saltos, tirolinas, tubos, dash, caja y música retro en bucle). Se desbloquea tras el primer toque/clic y se puede silenciar en Ajustes. En móvil, vibración al recibir daño y al eliminar, desactivable.
 - **Muerte con píxeles hacia la cámara**: al caer, el sprite explota en sus píxeles, que vuelan hacia el espectador creciendo con parallax, con sombra que se desvanece y onda de choque (dorada si eres tú, verde si es tu compañero, roja si es un enemigo). Si un enemigo muere tras un muro no se ve: no delata posiciones. La cámara se queda un instante en tu muerte antes de pasar a tu compañero.
 - La vida es generosa: aguantas varios impactos, y hay curaciones para remontar.
 
@@ -151,14 +162,20 @@ Con `manifest.webmanifest`, `icon.svg` (SVG, sin binarios que subir) y `sw.js`, 
 Lógica pura verificable en Node: sin invisibilidad y con disparo doble/rebote en la tabla de power-ups, muro con alcance fijo y pared en arco que bloquea la visión, niebla (punto visible vs tras muro, polígono que para en el muro), teletransportes deterministas con enfriamiento sin bucle, salto/tirolina/tubo (tránsito, ocultación y destino), dash con enfriamiento que no atraviesa muros, caja de suministros (caída, aterrizaje, curación y power-up), personalidades y dificultad, estadísticas/ajustes/cosméticos con migración de perfil, sonido sin AudioContext que no rompe, destrucción granular y línea de visión tras abrir hueco, regeneración parcial vs recarga completa, muerte con píxeles hacia la cámara, límites de partículas/luces y calidad adaptativa, dispersión, toque corto vs mantener, inercia, fauna que huye, desbloqueos, curva de XP, orientaciones, círculo y simulación de partidas completas solo/dúos:
 
 ```bash
-node --check game.js
+node --check sim.js && node --check game.js && node --check net.js
 node test/logic.test.js
+node test/server.test.js
 ```
+
+## Arquitectura
+
+- `sim.js`: simulación compartida (datos, terreno destructible, entidades, bots, círculo, power-ups, movilidad). Corre igual en el navegador (local), en el servidor Cloudflare (autoritaria) y en Node (tests). Sin DOM ni sonido: emite eventos y deltas de terreno.
+- `game.js`: cliente (perfil, sonido, dibujo, menú, entrada, línea de apuntado, aplicación de snapshots con interpolación).
+- `net.js`: cliente de salas (crear/unirse/compartir/reconectar).
+- `server/`: Worker + Durable Object por sala para Cloudflare (plan gratuito). Ver `server/README.md`.
 
 ## Roadmap
 
-- **Salas online con amigos**: crear sala con código y jugar contra personas, manteniendo bots para rellenar huecos.
-- **Dúos online**: compañero humano en vez de bot.
-- **Matchmaking público** si el juego gusta.
+- **Matchmaking público** si el juego gusta (de momento, salas con código entre amigos).
 - **App Android**: empaquetar la PWA en APK reutilizando el mismo código.
 - Más monigotes, escenarios y aspectos desbloqueables por nivel.
