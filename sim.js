@@ -25,7 +25,7 @@ const WALL_BUILD_RANGE = 260;  // alcance fijo del disparo-muro (u)
 const WALL_BUILD_CELLS = 9;    // celdas de la pared en arco
 const WALL_BUILD_CD = 1.4;     // enfriamiento entre muros levantados (s)
 const FOG_VIEW_DIST = 820;     // radio de visión con niebla (u)
-const DASH_CD = 1.15, DASH_TIME = 0.18, DASH_SPEED = 640;
+const DASH_CD = 2.0, DASH_TIME = 0.18, DASH_SPEED = 640;
 const PORTAL_CD = 6;           // enfriamiento de teletransporte por jugador
 const WALL_SMASH_RANGE = 46;   // ataque especial: pegado/casi pegado al muro (u desde el borde)
 const WALL_SMASH_CD = 0.65;     // enfriamiento del ataque especial a muro (s)
@@ -68,7 +68,7 @@ const CHARACTERS = [
   {
     id: "vaquero", name: "El Vaquero", weapon: "Revólver", unlockLevel: 1, arena: "desierto",
     desc: "Equilibrado en todo. El clásico del oeste.",
-    hp: 100, speed: 190, fireRate: 3.2, dmg: 13, bulletSpeed: 660, spread: 0.055, pellets: 1, range: 560,
+    hp: 100, speed: 142, fireRate: 3.2, dmg: 13, bulletSpeed: 660, spread: 0.055, pellets: 1, range: 560,
     mag: 12, regenDelay: 0.65, regenRate: 4.16, fullReload: 3.41, mass: 1.0, weight: 1.0, wallDmg: 16, bulletColor: "#ffd23f",
     palette: { H: "#8a5a2b", S: "#f2c184", C: "#b33a3a", P: "#3a4a8a", B: "#4a2f18", G: "#d9d9d9" },
     sprite: ["...HHHHHH...","..HHHHHHHH..",".HHHHHHHHHH.","...SSSSSS...","...S.SS.S...","...SSSSSS...","..CCCCCCCC..",".SCCCCCCCCS.",".S.CCCCCC.G.","...PPPPPP...","...PP..PP...","...PP..PP...","..BBB..BBB.."],
@@ -76,7 +76,7 @@ const CHARACTERS = [
   {
     id: "robot", name: "Robo-Tanque", weapon: "Escopeta de chatarra", unlockLevel: 1, arena: "estacion",
     desc: "Lento y duro de pelar. De cerca, devastador… y demuele muros.",
-    hp: 165, speed: 148, fireRate: 1.15, dmg: 9, bulletSpeed: 580, spread: 0.17, pellets: 5, range: 380,
+    hp: 165, speed: 111, fireRate: 1.15, dmg: 9, bulletSpeed: 580, spread: 0.17, pellets: 5, range: 380,
     mag: 8, regenDelay: 0.8, regenRate: 2.08, fullReload: 4.06, mass: 1.7, weight: 1.8, wallDmg: 9, bulletColor: "#ff9d5c",
     palette: { M: "#9aa7b8", D: "#4c5a6e", E: "#57e6ff", R: "#ff5d5d", B: "#2e3745" },
     sprite: [".....RR.....",".....MM.....","..MMMMMMMM..","..MEE..EEM..","..MMMMMMMM..","...DDDDDD...",".MMMMMMMMMM.",".MDMDDDDMDM.",".M.MDDDDM.M.","...DDDDDD...","...DD..DD...","...DD..DD...","..BBB..BBB.."],
@@ -84,7 +84,7 @@ const CHARACTERS = [
   {
     id: "ninja", name: "Ninja Veloz", weapon: "Shurikens", unlockLevel: 3, arena: "templo",
     desc: "Rapidísimo y frágil. Entra, pincha y desaparece.",
-    hp: 75, speed: 252, fireRate: 5.2, dmg: 8, bulletSpeed: 740, spread: 0.075, pellets: 1, range: 500,
+    hp: 75, speed: 189, fireRate: 5.2, dmg: 8, bulletSpeed: 740, spread: 0.075, pellets: 1, range: 500,
     mag: 20, regenDelay: 0.5, regenRate: 7.52, fullReload: 3.19, mass: 0.65, weight: 0.55, wallDmg: 7, bulletColor: "#c9f2ff",
     palette: { N: "#23233a", S: "#f2c184", R: "#ff5d5d", W: "#e8e8f2" },
     sprite: ["...NNNNNN...","..NNNNNNNN.R","..NSSSSSSN..","..NS.NN.SN..","..NNNNNNNN..","...NNNNNN...","..NNNNNNNN..",".SNNRRRRNNS.",".S.NNNNNN...","...NN..NN...","...NN..NN...","..NN....NN..",".WWW....WWW."],
@@ -92,7 +92,7 @@ const CHARACTERS = [
   {
     id: "astronauta", name: "La Astronauta", weapon: "Rifle de plasma", unlockLevel: 4, arena: "luna",
     desc: "Disparo lento y potente. Un impacto se nota, también en el muro.",
-    hp: 110, speed: 174, fireRate: 1.5, dmg: 30, bulletSpeed: 840, spread: 0.022, pellets: 1, range: 680,
+    hp: 110, speed: 130, fireRate: 1.5, dmg: 30, bulletSpeed: 840, spread: 0.022, pellets: 1, range: 680,
     mag: 10, regenDelay: 0.75, regenRate: 2.48, fullReload: 4.35, mass: 1.15, weight: 1.2, wallDmg: 34, bulletColor: "#8be9c9",
     palette: { W: "#eef1f6", V: "#2b6cb0", O: "#ff8c42", D: "#8a97a8" },
     sprite: ["...WWWWWW...","..WWVVVVWW..","..WVWWWWVW..","..WWVVVVWW..","...WWWWWW...","..WWOOOOWWW.",".WWWWWWWWWW.",".WW.WWWW.WW.","....WWWW....","...WW..WW...","...WW..WW...","...WW..WW...","..DDD..DDD.."],
@@ -100,7 +100,7 @@ const CHARACTERS = [
   {
     id: "pirata", name: "La Pirata", weapon: "Trabucazo", unlockLevel: 5, arena: "isla",
     desc: "Un trabucazo de metralla y a recargar tras un barril.",
-    hp: 120, speed: 178, fireRate: 0.95, dmg: 7, bulletSpeed: 620, spread: 0.24, pellets: 7, range: 420,
+    hp: 120, speed: 134, fireRate: 0.95, dmg: 7, bulletSpeed: 620, spread: 0.24, pellets: 7, range: 420,
     mag: 6, regenDelay: 0.9, regenRate: 1.52, fullReload: 3.92, mass: 1.1, weight: 1.1, wallDmg: 8, bulletColor: "#ffe08a",
     palette: { K: "#2b2b3a", S: "#e8a878", R: "#c22f4e", W: "#f4ead5", G: "#ffd23f", B: "#4a2f18" },
     sprite: ["..KKKKKKKK..",".KKKKKKKKKK.","..KSSSSSSK..","..KS.KK.SKG.","...SSSSSS...","..RRRRRRRR..",".SRRWWWW RRS".replace(" ","R"),".S.RRRRRR...","...BBBBBB...","...KK..KK...","...KK..KK...","...KK..KK...","..BBB..BBB.."],
@@ -108,7 +108,7 @@ const CHARACTERS = [
   {
     id: "mago", name: "El Mago", weapon: "Orbe arcano", unlockLevel: 6, arena: "bosque",
     desc: "Orbes lentos que explotan: daño en área y boquetes en el muro.",
-    hp: 90, speed: 182, fireRate: 1.3, dmg: 22, bulletSpeed: 500, spread: 0.04, pellets: 1, range: 560,
+    hp: 90, speed: 136, fireRate: 1.3, dmg: 22, bulletSpeed: 500, spread: 0.04, pellets: 1, range: 560,
     mag: 8, regenDelay: 0.8, regenRate: 1.92, fullReload: 4.35, mass: 0.85, weight: 0.8, wallDmg: 26, splash: 62, bulletSize: 9, bulletColor: "#c9b8ff",
     palette: { P: "#5b3a9e", S: "#f2c184", W: "#e8e8f2", G: "#ffd23f", D: "#3a2566" },
     sprite: [".....PP.....","....PPPP....","...PPPPPP...","..PPPPPPPP.G","...SSSSSS...","...S.SS.S...","...WWWWWW...","..PPPPPPPP..",".SPPGGGGPPS.",".S.PPPPPP...","...PPPPPP...","...PP..PP...","..DDD..DDD.."],
@@ -116,7 +116,7 @@ const CHARACTERS = [
   {
     id: "caballera", name: "La Caballera", weapon: "Ballesta pesada", unlockLevel: 7, arena: "castillo",
     desc: "Virotes que atraviesan monigotes y muros blandos.",
-    hp: 135, speed: 166, fireRate: 1.7, dmg: 24, bulletSpeed: 920, spread: 0.016, pellets: 1, range: 720,
+    hp: 135, speed: 124, fireRate: 1.7, dmg: 24, bulletSpeed: 920, spread: 0.016, pellets: 1, range: 720,
     mag: 8, regenDelay: 0.7, regenRate: 2.24, fullReload: 3.77, mass: 1.35, weight: 1.45, wallDmg: 20, pierce: true, bulletColor: "#f4ead5",
     palette: { M: "#c7d0dd", D: "#6e7f9e", R: "#b33a3a", G: "#ffd23f", B: "#2e3745" },
     sprite: [".....RR.....","...MMMMMM...","..MMMMMMMM..","..MMDDDDMM..","..MMMMMMMM..","...MMMMMM...","..MMMMMMMM..",".MMMMGGMMMM.",".MM.MMMM.MM.","...DDDDDD...","...DD..DD...","...DD..DD...","..BBB..BBB.."],
@@ -124,7 +124,7 @@ const CHARACTERS = [
   {
     id: "cavernicola", name: "El Cavernícola", weapon: "Pedradas", unlockLevel: 8, arena: "cueva",
     desc: "Piedras enormes que aplastan y abren paso a golpes.",
-    hp: 150, speed: 170, fireRate: 1.1, dmg: 26, bulletSpeed: 550, spread: 0.085, pellets: 1, range: 480,
+    hp: 150, speed: 128, fireRate: 1.1, dmg: 26, bulletSpeed: 550, spread: 0.085, pellets: 1, range: 480,
     mag: 8, regenDelay: 0.85, regenRate: 1.84, fullReload: 4.5, mass: 1.5, weight: 1.6, wallDmg: 40, splash: 48, bulletSize: 10, bulletColor: "#d9c9a8",
     palette: { H: "#3a2a1a", S: "#d99a68", L: "#8a5a2b", W: "#f4ead5" },
     sprite: ["...HHHHHH...","..HHHHHHHH..","..HSSSSSSH..","...S.SS.S...","...SSSSSS...","..HHHHHHHH..",".SLLLLLLLLS.",".S.LLLLLL...","....LLLL....","...SS..SS...","...SS..SS...","...SS..SS...","..SSS..SSS.."],
@@ -287,9 +287,9 @@ const POWERUPS = {
 /* Dificultad: reacción, error de puntería y cadencia de los bots.
    Sin trampas de visión: ven lo mismo que tú. */
 const DIFFICULTIES = {
-  facil:   { label: "Fácil",   react: [0.75, 1.15], aimErr: 0.16, rate: 0.62, aggression: 0.75 },
-  normal:  { label: "Normal",  react: [0.45, 0.85], aimErr: 0.09, rate: 0.78, aggression: 1.0 },
-  dificil: { label: "Difícil", react: [0.22, 0.45], aimErr: 0.045, rate: 0.92, aggression: 1.25 },
+  facil:   { label: "Fácil",   react: [1.1, 1.7], aimErr: 0.24, rate: 0.45, aggression: 0.45, hpMul: 0.65 },
+  normal:  { label: "Normal",  react: [0.6, 1.05], aimErr: 0.13, rate: 0.68, aggression: 0.85, hpMul: 0.85 },
+  dificil: { label: "Difícil", react: [0.22, 0.45], aimErr: 0.045, rate: 0.92, aggression: 1.25, hpMul: 1.10 },
 };
 /* Personalidades de bot: cómo juegan, no cuánto ven. */
 const PERSONALITIES = {
@@ -814,7 +814,7 @@ function makeEntity(charIdx, team, isPlayer, name, x, y, id, human) {
     reloadT: 0, reloadTotal: 0,
     buildT: 0, demoT: 0, pierceT: 0, muzzleT: 0,
     doubleT: 0, bounceT: 0, buildCd: 0,
-    dashCd: 0, dashT: 0, dashDx: 0, dashDy: 0, wallSmashCd: 0, smashT: 0, lives: 1, respawnT: 0, invulnT: 0, deathX: 0, deathY: 0, grenade: null, slowT: 0, burnT: 0, stunT: 0,
+    dashCd: 0, dashT: 0, dashDx: 0, dashDy: 0, wallSmashCd: 0, smashT: 0, lives: 1, respawnT: 0, invulnT: 0, deathX: 0, deathY: 0, grenade: null, slowT: 0, burnT: 0, stunT: 0, noiseT: 0,
     portalCd: 0, mobilityCd: 0, transit: null, hidden: false, z: 0,
     personality: isPlayer ? "equilibrado" : PERSONALITY_IDS[Math.floor(Math.random() * PERSONALITY_IDS.length)],
     lastStepMark: 0,
@@ -932,6 +932,10 @@ function startMatch(config) {
       human ? human.id : undefined, !!human || isViewer);
     e.angle = Math.atan2(-y, -x);
     e.lives = S.livesPerPlayer;
+    if (!e.human) {
+      const mul = (DIFFICULTIES[S.difficulty] || DIFFICULTIES.normal).hpMul || 1;
+      e.maxHp = Math.round(e.maxHp * mul); e.hp = e.maxHp;
+    }
     S.entities.push(e);
     if (isViewer) S.player = e;
   }
@@ -1306,7 +1310,9 @@ function shoot(e, angle, rateFactor) {
   e.fireCd = 1 / (c.fireRate * (rateFactor || 1));
   e.angle = angle;
   e.muzzleT = 0.07;
-  const effSpread = spreadFor(c, e.bloom) * (e.doubleT > 0 ? 1.45 : 1);
+  const moveFrac = Math.min(1, Math.hypot(e.vx, e.vy) / Math.max(1, c.speed));
+  const effSpread = spreadFor(c, e.bloom) * (e.doubleT > 0 ? 1.45 : 1) * (0.55 + 1.65 * moveFrac);
+  e.noiseT = Math.max(e.noiseT, 1.2);
   e.bloom = Math.min(1.1, e.bloom + 0.16);
   /* Disparo doble: dos proyectiles (o doble perdigonada) con algo más
      de dispersión y daño por proyectil reducido; mismo cargador. */
@@ -1747,6 +1753,8 @@ function update(dt) {
       continue;
     }
     e.invulnT = Math.max(0, e.invulnT - dt);
+    e.noiseT = Math.max(0, (e.noiseT || 0) - dt);
+    if (Math.hypot(e.vx, e.vy) > e.char.speed * 0.82) e.noiseT = Math.max(e.noiseT, 0.35);
     e.slowT = Math.max(0, (e.slowT || 0) - dt);
     e.stunT = Math.max(0, (e.stunT || 0) - dt);
     if (e.burnT > 0) { e.burnT -= dt; e.hp -= 9 * dt; burst(e.x, e.y, "#ff9d5c", 1, 120); if (e.hp <= 0) damage(e, 1, null); }
@@ -2069,7 +2077,7 @@ function snapshot() {
       bounceT: Math.round(e.bounceT * 10) / 10, reloadT: Math.round(e.reloadT * 100) / 100,
       reloadTotal: e.reloadTotal, dashCd: Math.round(e.dashCd * 100) / 100,
       wallSmashCd: Math.round(e.wallSmashCd * 100) / 100, smashT: Math.round(e.smashT * 100) / 100,
-      grenade: e.grenade, lives: e.lives, respawnT: Math.round(e.respawnT * 10) / 10, invulnT: Math.round(e.invulnT * 10) / 10,
+      grenade: e.grenade, noiseT: Math.round((e.noiseT || 0) * 10) / 10, lives: e.lives, respawnT: Math.round(e.respawnT * 10) / 10, invulnT: Math.round(e.invulnT * 10) / 10,
       muzzleT: Math.round(e.muzzleT * 100) / 100, hurtT: Math.round(e.hurtT * 100) / 100,
       z: Math.round((e.z || 0) * 100) / 100,
       transit: e.transit ? { kind: e.transit.kind } : null,

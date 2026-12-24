@@ -158,20 +158,20 @@ body {
 
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
-#hud-top { backdrop-filter: blur(3px); box-shadow: 0 4px 14px rgba(0,0,0,.45);
+#hud-top {
   position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
-  display: flex; gap: 14px; background: rgba(16,10,30,.72); border: 2px solid rgba(255,210,63,.55);
-  padding: 5px 16px; font-weight: bold; font-size: 17px;
+  display: flex; gap: 14px; background: rgba(16,10,30,.28); border: none; border-radius: 999px;
+  padding: 3px 14px; font-weight: bold; font-size: 15px; text-shadow: 1px 1px 2px #000;
 }
-#minimap { box-shadow: 0 4px 14px rgba(0,0,0,.45);
+#minimap { width: 104px; height: 104px; opacity: .82;
   position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right));
-  background: rgba(16,10,30,.72); border: 2px solid rgba(255,210,63,.55); image-rendering: pixelated;
+  background: rgba(16,10,30,.25); border: 1px solid rgba(255,210,63,.3); border-radius: 50%; image-rendering: pixelated;
 }
 #hud-bottom {
   position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 4px;
 }
-#hp-wrap { position: relative; width: min(320px, 44vw); height: 20px; background: rgba(16,10,30,.75); border: 2px solid #f4ead5; }
+#hp-wrap { position: relative; width: min(280px, 40vw); height: 10px; background: rgba(16,10,30,.35); border: none; border-radius: 999px; overflow: hidden; }
 #hp-bar { height: 100%; width: 100%; background: repeating-linear-gradient(90deg, #57d977 0 10px, #3fae5c 10px 20px); transition: width .15s; }
 #hp-bar.low { background: repeating-linear-gradient(90deg, #ff5d5d 0 10px, #c73a3a 10px 20px); }
 #hp-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 13px; text-shadow: 1px 1px 0 #000; }
@@ -183,14 +183,14 @@ body {
 @keyframes reloadBlink { 50% { opacity: .55; } }
 #circle-warn, #spectate {
   position: absolute; top: 16%; left: 50%; transform: translateX(-50%);
-  background: rgba(140,20,20,.85); border: 2px solid #ffb3b3; padding: 6px 16px;
+  background: rgba(140,20,20,.45); border: none; border-radius: 999px; text-shadow: 1px 1px 2px #000; padding: 6px 16px;
   font-weight: bold; font-size: 16px; white-space: nowrap;
 }
-#spectate { background: rgba(16,10,30,.85); border-color: #8be9c9; }
+#spectate { background: rgba(16,10,30,.45); }
 #btn-quit {
   position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left));
   width: 40px; height: 40px; pointer-events: auto; font-family: inherit; font-size: 18px; font-weight: bold;
-  background: rgba(16,10,30,.72); color: #f4ead5; border: 2px solid rgba(255,210,63,.55); cursor: pointer;
+  background: rgba(16,10,30,.3); color: #f4ead5; border: none; border-radius: 50%; cursor: pointer; text-shadow: 1px 1px 2px #000;
 }
 
 /* ---------- Fin de partida ---------- */

@@ -316,7 +316,10 @@ function drawMonigote(c, e, sx, sy, scale) {
   const phase = e.stepPhase * Math.PI;
   const bounce = moving ? Math.abs(Math.sin(phase)) * (5.2 / Math.sqrt(w)) : Math.sin(e.walkT * 1.4) * 0.7;
   const sway = moving ? Math.sin(phase) * 0.055 * Math.sqrt(w) : 0;
-  const squash = moving ? 1 - Math.abs(Math.cos(phase)) * 0.045 * w : 1;
+  const lean = moving ? clamp(e.vx / Math.max(1, e.char.speed), -1, 1) * 0.10 : 0;
+  let squash = moving ? 1 - Math.abs(Math.cos(phase)) * 0.045 * w : 1;
+  if (e.dashT > 0) squash *= 0.82;
+  if ((e.z || 0) < 0.05 && e.landT > 0) squash *= 0.85;
   const px = 3.25 * scale;
   const baseY = sy + 17 * scale - bounce * scale;
   const alpha = 1;
@@ -347,12 +350,18 @@ function drawMonigote(c, e, sx, sy, scale) {
      Sin tubo-arma: la mirada y la pose dicen hacia dónde apunta. */
   c.save();
   c.translate(sx, baseY);
-  c.rotate(sway);
+  c.rotate(sway + lean);
   c.scale((side ? 0.84 : 1) * (2 - squash) * 0.5 + 0.5, squash);
   /* Inclinación hacia la dirección de apuntado al disparar. */
   if (e.muzzleT > 0) c.translate(dirX * 2.4 * scale, dirY * 1.4 * scale);
   c.translate(-sx, -baseY);
   drawSprite(c, e.char, sx, baseY, px, flip, alpha);
+  if (e.hurtT > 0) {
+    c.globalCompositeOperation = "source-atop";
+    c.fillStyle = "rgba(255,80,80," + clamp(e.hurtT / 0.15, 0, 1) * 0.55 + ")";
+    c.fillRect(sx - 22 * scale, baseY - 46 * scale, 44 * scale, 46 * scale);
+    c.globalCompositeOperation = "source-over";
+  }
   c.restore();
   const headY = baseY - 10.5 * px;
   if (back) {
@@ -841,6 +850,7 @@ function drawAimLine(X, Y, scale) {
   }
   ctx.restore();
 }
+let camRoll = 0;
 function render() {
   if (!ctx) return;
   const scale = W / VIEW_W;
@@ -854,6 +864,19 @@ function render() {
   const oy = H / 2 - S.camY * scale + shakeY;
   const X = wx => ox + wx * scale;
   const Y = wy => oy + wy * scale;
+  /* Roll sutil de cámara: lateral, dash, disparo y daño. Máx ~2.5°. */
+  let rollTarget = 0;
+  const pl = S.player;
+  if (pl && pl.alive) {
+    rollTarget += clamp(pl.vx / Math.max(1, pl.char.speed), -1, 1) * 0.018;
+    if (pl.dashT > 0) rollTarget += clamp(pl.dashDx || 0, -1, 1) * 0.035;
+    if (pl.muzzleT > 0) rollTarget += Math.cos(pl.angle) * 0.012;
+    if (pl.hurtT > 0 && S.hurtDir) rollTarget += Math.cos(S.hurtDir.angle) * 0.03 * clamp(pl.hurtT / 0.15, 0, 1);
+  }
+  camRoll += (clamp(rollTarget, -0.044, 0.044) - camRoll) * 0.08;
+  ctx.save();
+  ctx.translate(W / 2, H / 2); ctx.rotate(camRoll); ctx.translate(-W / 2, -H / 2);
+  const unroll = () => ctx.restore();
 
   ctx.save();
   ctx.beginPath();
@@ -998,6 +1021,10 @@ function render() {
 
   drawAimLine(X, Y, scale);
   const viewer = sim.spectateTarget();
+  for (const e of S.entities) {
+    if ((e.prevZ || 0) > 0.25 && (e.z || 0) < 0.05) e.landT = 0.18;
+    e.prevZ = e.z || 0;
+  }
   const sorted = S.entities.filter(e => e.alive && !e.hidden).sort((a, b) => a.y - b.y);
   for (const e of sorted) {
     const sameTeam = e.team === S.player.team;
@@ -1234,6 +1261,7 @@ function render() {
     ctx.fillStyle = "rgba(255,210,63," + (S.killFlashT * 0.32).toFixed(3) + ")";
     ctx.fillRect(0, 0, W, H);
   }
+  unroll(); // HUD/joysticks sin inclinar
   drawJoystick(input.joyMove, "#ffd23f");
   if (input.pendingAim && !input.joyAim) {
     ctx.strokeStyle = "rgba(255,93,93,0.65)"; ctx.lineWidth = 2.5;
@@ -1297,6 +1325,13 @@ function drawMinimap() {
     mmCtx.fillRect(c + S.crate.x * k - pulse, c + S.crate.y * k - pulse, pulse * 2, pulse * 2);
   }
   for (const e of S.entities) {
+    if (e.alive && e.team !== S.player.team && e.noiseT > 0 && S.player.alive &&
+        Math.hypot(e.x - S.player.x, e.y - S.player.y) < 700) {
+      mmCtx.globalAlpha = clamp(e.noiseT, 0, 1) * 0.9;
+      mmCtx.fillStyle = "#ffb84d";
+      mmCtx.beginPath(); mmCtx.arc(c + e.x * k, c + e.y * k, 3.2, 0, Math.PI * 2); mmCtx.fill();
+      mmCtx.globalAlpha = 1;
+    }
     if (!e.alive || e.team !== S.player.team) continue;
     mmCtx.fillStyle = e.isPlayer ? "#ffd23f" : "#8be9c9";
     mmCtx.beginPath(); mmCtx.arc(c + e.x * k, c + e.y * k, e.isPlayer ? 4 : 3.5, 0, Math.PI * 2); mmCtx.fill();
@@ -2014,7 +2049,7 @@ function applySnapshot(snap) {
     e.demoT = se.demoT; e.pierceT = se.pierceT; e.doubleT = se.doubleT;
     e.bounceT = se.bounceT; e.reloadT = se.reloadT; e.reloadTotal = se.reloadTotal;
     e.dashCd = se.dashCd; e.wallSmashCd = se.wallSmashCd; e.smashT = se.smashT;
-    e.lives = se.lives; e.respawnT = se.respawnT; e.invulnT = se.invulnT; e.grenade = se.grenade;
+    e.noiseT = se.noiseT || 0; e.lives = se.lives; e.respawnT = se.respawnT; e.invulnT = se.invulnT; e.grenade = se.grenade;
     e.muzzleT = se.muzzleT; e.hurtT = se.hurtT; e.z = se.z;
     e.transit = se.transit ? { kind: se.transit.kind } : null;
     if (e.charIdx !== se.charIdx) { e.charIdx = se.charIdx; e.char = CHARACTERS[se.charIdx]; }
@@ -2039,6 +2074,9 @@ function applySnapshot(snap) {
    cámara, niebla e interpolación de entidades. */
 function clientFxUpdate(dt) {
   for (const e of S.entities) {
+    if ((e.prevZ || 0) > 0.25 && (e.z || 0) < 0.05) e.landT = 0.18;
+    e.prevZ = e.z || 0;
+    e.landT = Math.max(0, (e.landT || 0) - dt);
     if (e.tx !== undefined && e.alive) {
       const k = Math.min(1, dt * 14);
       e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k;
