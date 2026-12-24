@@ -1663,7 +1663,10 @@ function moveEntity(e, mx, my, dt) {
     /* Huellas/polvo al correr (con límite) y estela cosmética. */
     if (Math.floor(e.stepPhase * 2) !== e.lastStepMark) {
       e.lastStepMark = Math.floor(e.stepPhase * 2);
-      S.footprints.push({ x: e.x, y: e.y + 4, angle: Math.atan2(e.vy, e.vx), life: 2.6 });
+      const side = e.lastStepMark % 2 === 0 ? 1 : -1;
+      const pa = Math.atan2(e.vy, e.vx) + Math.PI / 2;
+      S.footprints.push({ x: e.x + Math.cos(pa) * 7 * side, y: e.y + 4 + Math.sin(pa) * 7 * side,
+        angle: Math.atan2(e.vy, e.vx), side, life: 2.6 });
       if (S.footprints.length > MAX_FOOTPRINTS) S.footprints.shift();
       if (spd > 200) burst(e.x, e.y + 6, S.map ? S.map.deco : "#c9b8ff", 1, 60);
     }

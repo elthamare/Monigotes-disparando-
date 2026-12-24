@@ -936,7 +936,13 @@ function render() {
     ctx.globalAlpha = clamp(f.life / 2.6, 0, 1) * 0.4;
     ctx.translate(X(f.x), Y(f.y)); ctx.rotate(f.angle);
     ctx.fillStyle = "rgba(20,12,30,1)";
-    ctx.fillRect(-5 * scale, -2.6 * scale, 10 * scale, 5.2 * scale);
+    /* Suela + talón, como una pisada de verdad. */
+    ctx.beginPath();
+    ctx.ellipse(1.5 * scale, 0, 5.5 * scale, 2.9 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-5 * scale, 0, 2.4 * scale, 2.2 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
   ctx.globalAlpha = 1;
