@@ -25,14 +25,14 @@ const WALL_BUILD_RANGE = 260;  // alcance fijo del disparo-muro (u)
 const WALL_BUILD_CELLS = 9;    // celdas de la pared en arco
 const WALL_BUILD_CD = 1.4;     // enfriamiento entre muros levantados (s)
 const FOG_VIEW_DIST = 820;     // radio de visión con niebla (u)
-const DASH_CD = 2.6, DASH_TIME = 0.18, DASH_SPEED = 640;
+const DASH_CD = 1.15, DASH_TIME = 0.18, DASH_SPEED = 640;
 const PORTAL_CD = 6;           // enfriamiento de teletransporte por jugador
 const WALL_SMASH_RANGE = 46;   // ataque especial: pegado/casi pegado al muro (u desde el borde)
 const WALL_SMASH_CD = 0.65;     // enfriamiento del ataque especial a muro (s)
 const WALL_SMASH_AMMO = 0;     // cavar no cuesta munición
 const WALL_SMASH_DMG = 110;     // daño al terreno en el centro (cae cualquier celda típica)
 const AIM_LINE_LEN = 300;      // longitud máxima del indicador de apuntado (u)
-const CRATE_TIME = 82;         // segundo en que cae la caja de suministros
+const CRATE_TIME = 60;         // segundo en que cae la caja de suministros
 const MAX_DECALS = 140, MAX_FOOTPRINTS = 170;
 const TAP_MAX_MS = 350;
 const TAP_MAX_PX = 30;
@@ -49,6 +49,13 @@ const CIRCLE_PHASES = [
   [172, 188, 0.08],
 ];
 
+const GRENADES = {
+  explosiva: { name: "Granada explosiva", icon: "💣", color: "#ff9d5c", dmg: 85, radius: 150 },
+  hielo: { name: "Granada de hielo", icon: "🧊", color: "#57e6ff", dmg: 40, radius: 160 },
+  fuego: { name: "Granada incendiaria", icon: "🔥", color: "#ff5d5d", dmg: 45, radius: 150 },
+  electrica: { name: "Granada eléctrica", icon: "⚡", color: "#ffd23f", dmg: 40, radius: 165 },
+  racimo: { name: "Granada de racimo", icon: "✨", color: "#c9b8ff", dmg: 55, radius: 130 },
+};
 /* ---------- Personajes ----------
    sprite: filas de píxeles, letra = color de paleta, '.' transparente.
    mag = balas por cargador; regenDelay = segundos sin disparar
@@ -807,7 +814,7 @@ function makeEntity(charIdx, team, isPlayer, name, x, y, id, human) {
     reloadT: 0, reloadTotal: 0,
     buildT: 0, demoT: 0, pierceT: 0, muzzleT: 0,
     doubleT: 0, bounceT: 0, buildCd: 0,
-    dashCd: 0, dashT: 0, dashDx: 0, dashDy: 0, wallSmashCd: 0, smashT: 0, lives: 1, respawnT: 0, invulnT: 0, deathX: 0, deathY: 0,
+    dashCd: 0, dashT: 0, dashDx: 0, dashDy: 0, wallSmashCd: 0, smashT: 0, lives: 1, respawnT: 0, invulnT: 0, deathX: 0, deathY: 0, grenade: null, slowT: 0, burnT: 0, stunT: 0,
     portalCd: 0, mobilityCd: 0, transit: null, hidden: false, z: 0,
     personality: isPlayer ? "equilibrado" : PERSONALITY_IDS[Math.floor(Math.random() * PERSONALITY_IDS.length)],
     lastStepMark: 0,
@@ -867,7 +874,7 @@ function startMatch(config) {
     clearDisc(S.terrain, m.x, m.y, 52);
     clearDisc(S.terrain, m.x2, m.y2, 52);
   }
-  S.crate = { state: "waiting", x: 0, y: 0, z: 1, t: 0 };
+  S.crate = { state: "waiting", x: 0, y: 0, z: 1, t: 0, nextAt: CRATE_TIME };
   S.time = 0; S.circleR = ARENA_R; S.powerTimer = 0; S.endTimer = -1; S.xpAwarded = false;
   S.collectChanges = true;
   const cap = S.mode === "duos" ? 16 : 15;
@@ -1222,7 +1229,7 @@ function stepVelocity(e, mx, my, dt, speedMul) {
     e.straightT = Math.max(0, e.straightT - dt * 2);
   }
   bonus = 1 + 0.08 * Math.min(1, e.straightT / 1.6);
-  const top = c.speed * (speedMul || 1) * bonus;
+  const top = c.speed * (speedMul || 1) * bonus * (e.stunT > 0 ? 0 : e.slowT > 0 ? 0.45 : 1);
   const tx = want > 0 ? mx / Math.max(1, want) * top * Math.min(1, want) : 0;
   const ty = want > 0 ? my / Math.max(1, want) * top * Math.min(1, want) : 0;
   const accel = 1500 / c.mass;
@@ -1277,6 +1284,17 @@ function shoot(e, angle, rateFactor) {
   if (!e.alive || e.fireCd > 0 || e.reloadT > 0) return false;
   /* Solo humanos: los bots lo usan de forma explícita y ocasional
      en botThink, para no demoler medio mapa. */
+  if (e.grenade) {
+    const g = GRENADES[e.grenade]; e.grenade = null;
+    e.fireCd = 0.55; e.angle = angle; e.muzzleT = 0.07;
+    S.bullets.push({ x: e.x + Math.cos(angle) * (e.r + 4), y: e.y + Math.sin(angle) * (e.r + 4),
+      vx: Math.cos(angle) * 430, vy: Math.sin(angle) * 430, dmg: g.dmg, wallDmg: 160,
+      splash: g.radius, pierce: false, bounce: 0, life: 1.15, owner: e, team: e.team,
+      color: g.color, size: 11, grenade: Object.keys(GRENADES).find(k => GRENADES[k] === g), z: 0 });
+    emitSfx("explode", e.x, e.y);
+    emitEvent({ t: "grenadeThrow", x: Math.round(e.x), y: Math.round(e.y) });
+    return true;
+  }
   if (e.human && tryWallSmash(e, angle)) return true;
   if (e.ammo < 1) return false; // a esperar a que regenere
   e.ammo -= 1;
@@ -1336,7 +1354,9 @@ function damage(target, amount, attacker) {
   }
   target.hp -= amount;
   target.hurtT = 0.15;
-  burst(target.x, target.y, "#ff5d5d", 5);
+  burst(target.x, target.y, "#ff5d5d", 14, 340);
+  burst(target.x, target.y, target.char.palette.K || "#ffffff", 8, 260);
+  emitEvent({ t: "hit", x: Math.round(target.x), y: Math.round(target.y), amount: Math.round(amount), mine: !!(attacker && attacker.isPlayer) });
   if (attacker && attacker.isPlayer && amount >= 1) addDmgNumber(target, amount, "#fff8e0");
   if (target.isPlayer) {
     S.shake = Math.min(8, S.shake + 4);
@@ -1454,12 +1474,12 @@ function checkFeatures(e) {
 function updateCrate(dt) {
   const crate = S.crate;
   if (!crate) return;
-  if (crate.state === "waiting" && S.time >= CRATE_TIME) {
-    const a = rand(0, Math.PI * 2), d = rand(0, Math.max(60, S.circleR * 0.32));
+  if ((crate.state === "waiting" || crate.state === "opened") && S.time >= (crate.nextAt || CRATE_TIME)) {
+    const a = rand(0, Math.PI * 2), d = rand(0, Math.max(80, S.circleR * 0.78));
     crate.x = Math.cos(a) * d; crate.y = Math.sin(a) * d;
     clearDisc(S.terrain, crate.x, crate.y, 46);
     crate.state = "falling"; crate.t = 0; crate.z = 1;
-    S.banner = { text: "📦 ¡Caja de suministros en el centro!", t: 3.2 };
+    S.banner = { text: "📦 ¡Caja de suministros!", t: 2.4 };
     emitSfx("crate", null, null);
   } else if (crate.state === "falling") {
     crate.t += dt;
@@ -1475,11 +1495,13 @@ function updateCrate(dt) {
       if (!e.alive || e.hidden) continue;
       if (dist2(e.x, e.y, crate.x, crate.y) < (e.r + 26) * (e.r + 26)) {
         crate.state = "opened";
-        e.hp = Math.min(e.maxHp, e.hp + 60);
-        applyPowerup(e, choice(["doble", "demoledor", "escudo", "rebote"]));
+        crate.nextAt = S.time + 60;
+        e.hp = Math.min(e.maxHp, e.hp + 40);
+        e.grenade = choice(Object.keys(GRENADES));
+        if (e.isPlayer) S.banner = { text: GRENADES[e.grenade].icon + " " + GRENADES[e.grenade].name + ": tu próximo disparo", t: 2.6 };
         burst(crate.x, crate.y, "#ffd23f", 26, 300);
         addLight(crate.x, crate.y, "#ffd23f", 210, 0.4, 0.65);
-        S.banner = { text: "📦 " + e.name + " ha abierto la caja", t: 2.6 };
+        if (!e.isPlayer) S.banner = { text: "📦 " + e.name + " ha abierto la caja", t: 2.2 };
         emitSfx("crate", crate.x, crate.y, );
         break;
       }
@@ -1498,12 +1520,29 @@ function explode(b, x, y) {
   burst(x, y, b.color, 8, 200);
   addSparks(x, y, rand(0, Math.PI * 2), "#ffd23f", 10);
   addLight(x, y, "#ff9d5c", 190, 0.22, 0.65);
-  damageTerrainAt(S.terrain, x, y, b.wallDmg, 1);
+  damageTerrainAt(S.terrain, x, y, b.wallDmg, b.grenade ? 3 : 1);
   for (const e of S.entities) {
     if (!e.alive || e.team === b.team) continue;
     const d = Math.hypot(e.x - x, e.y - y);
-    if (!e.hidden && d < b.splash + e.r) damage(e, b.dmg * (d < b.splash * 0.5 ? 1 : 0.55), b.owner);
+    if (!e.hidden && d < b.splash + e.r) {
+      damage(e, b.dmg * (d < b.splash * 0.5 ? 1 : 0.55), b.owner);
+      if (b.grenade === "hielo") e.slowT = 3;
+      if (b.grenade === "fuego") e.burnT = 3;
+      if (b.grenade === "electrica") e.stunT = 1.1;
+    }
   }
+  if (b.grenade === "racimo") {
+    for (let i = 0; i < 5; i++) {
+      const a = rand(0, Math.PI * 2), dd = rand(60, 150);
+      const cx = x + Math.cos(a) * dd, cy = y + Math.sin(a) * dd;
+      burst(cx, cy, "#c9b8ff", 10, 280);
+      damageTerrainAt(S.terrain, cx, cy, 90, 2);
+      for (const e of S.entities) {
+        if (e.alive && e.team !== b.team && Math.hypot(e.x - cx, e.y - cy) < 95) damage(e, 30, b.owner);
+      }
+    }
+  }
+  if (b.grenade) emitEvent({ t: "grenadeBoom", x: Math.round(x), y: Math.round(y), color: b.color });
 }
 
 /* ---------- IA de los bots ---------- */
@@ -1708,6 +1747,9 @@ function update(dt) {
       continue;
     }
     e.invulnT = Math.max(0, e.invulnT - dt);
+    e.slowT = Math.max(0, (e.slowT || 0) - dt);
+    e.stunT = Math.max(0, (e.stunT || 0) - dt);
+    if (e.burnT > 0) { e.burnT -= dt; e.hp -= 9 * dt; burst(e.x, e.y, "#ff9d5c", 1, 120); if (e.hp <= 0) damage(e, 1, null); }
     e.fireCd -= dt;
     updateAmmo(e, dt);
     e.speedT = Math.max(0, e.speedT - dt);
@@ -2021,7 +2063,7 @@ function snapshot() {
       bounceT: Math.round(e.bounceT * 10) / 10, reloadT: Math.round(e.reloadT * 100) / 100,
       reloadTotal: e.reloadTotal, dashCd: Math.round(e.dashCd * 100) / 100,
       wallSmashCd: Math.round(e.wallSmashCd * 100) / 100, smashT: Math.round(e.smashT * 100) / 100,
-      lives: e.lives, respawnT: Math.round(e.respawnT * 10) / 10, invulnT: Math.round(e.invulnT * 10) / 10,
+      grenade: e.grenade, lives: e.lives, respawnT: Math.round(e.respawnT * 10) / 10, invulnT: Math.round(e.invulnT * 10) / 10,
       muzzleT: Math.round(e.muzzleT * 100) / 100, hurtT: Math.round(e.hurtT * 100) / 100,
       z: Math.round((e.z || 0) * 100) / 100,
       transit: e.transit ? { kind: e.transit.kind } : null,
@@ -2062,7 +2104,7 @@ const MonigotesSim = {
   CIRCLE_PHASES, CHARACTERS, MAPS, POWERUPS, DIFFICULTIES, PERSONALITIES,
   PERSONALITY_IDS, COSMETICS, BOT_NAMES,
   WALL_BUILD_RANGE, WALL_BUILD_CELLS, WALL_BUILD_CD, FOG_VIEW_DIST,
-  DASH_CD, DASH_TIME, DASH_SPEED, PORTAL_CD, CRATE_TIME,
+  DASH_CD, DASH_TIME, DASH_SPEED, PORTAL_CD, CRATE_TIME, GRENADES,
   WALL_SMASH_RANGE, WALL_SMASH_CD, WALL_SMASH_AMMO, WALL_SMASH_DMG, AIM_LINE_LEN,
   MAX_PARTICLES, MAX_LIGHTS, MAX_DEATH_FX, TAP_MAX_MS, TAP_MAX_PX,
   clamp, dist2, pointInRect, segmentIntersectsCircle, segmentIntersectsRect,

@@ -412,9 +412,8 @@ for (const m of G.MAPS) {
   pl.hp = 30; pl.x = G.S.crate.x; pl.y = G.S.crate.y;
   G.updateCrate(0.05);
   ok(G.S.crate.state === "opened", "tocarla la abre");
-  ok(pl.hp >= 90, "la caja cura (" + pl.hp + ")");
-  ok(pl.doubleT > 0 || pl.demoT > 0 || pl.shieldT > 0 || pl.bounceT > 0,
-    "la caja da un power-up fuerte");
+  ok(pl.hp >= 70, "la caja cura (" + pl.hp + ")");
+  ok(!!pl.grenade && G.GRENADES[pl.grenade], "la caja da una granada: " + pl.grenade);
 }
 
 /* --- Personalidades y dificultad --- */

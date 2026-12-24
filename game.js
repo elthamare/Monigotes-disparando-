@@ -12,7 +12,7 @@ const Sim = (typeof MonigotesSim !== "undefined") ? MonigotesSim
 const {
   ARENA_R, MATCH_SECONDS, PLAYER_R, VIEW_W, CELL, GRID_N, XP_LEVELS, XP_LEVELS_V1,
   CIRCLE_PHASES, CHARACTERS, MAPS, POWERUPS, DIFFICULTIES, PERSONALITIES,
-  COSMETICS, WALL_BUILD_RANGE, FOG_VIEW_DIST, DASH_CD, PORTAL_CD, CRATE_TIME,
+  COSMETICS, WALL_BUILD_RANGE, FOG_VIEW_DIST, DASH_CD, PORTAL_CD, CRATE_TIME, GRENADES,
   WALL_SMASH_RANGE, WALL_SMASH_CD, WALL_SMASH_AMMO, WALL_SMASH_DMG, AIM_LINE_LEN,
   MAX_PARTICLES, MAX_LIGHTS, MAX_DEATH_FX, TAP_MAX_MS, TAP_MAX_PX,
   clamp, dist2, hasLineOfSight, circleRadiusAt, levelForXp, orientationIndex,
@@ -790,6 +790,7 @@ function drawAimLine(X, Y, scale) {
   const sy = Y(p.y + Math.sin(input.aimAngle) * (p.r + 6));
   const ex = X(end.x), ey = Y(end.y);
   ctx.save();
+  ctx.globalAlpha = 0.42;
   ctx.lineCap = "round";
   ctx.strokeStyle = col.edge; ctx.lineWidth = 5.5 * scale;
   ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
@@ -1166,9 +1167,9 @@ function render() {
   ctx.globalAlpha = 1;
   ctx.textAlign = "center";
   if (S.banner) {
-    ctx.globalAlpha = clamp(S.banner.t, 0, 1);
+    ctx.globalAlpha = clamp(S.banner.t, 0, 1) * 0.55;
     ctx.font = "bold " + Math.round(Math.min(30, W * 0.04)) + "px 'Courier New', monospace";
-    ctx.fillStyle = "rgba(16,10,30,0.7)";
+    ctx.fillStyle = "rgba(16,10,30,0.35)";
     const bw2 = ctx.measureText(S.banner.text).width + 36;
     ctx.fillRect(W / 2 - bw2 / 2, H * 0.13 - 20, bw2, 40);
     ctx.fillStyle = "#ffd23f";
@@ -1629,7 +1630,8 @@ function updateHud() {
   if (p.pierceT > 0) fx.push("🏹 " + p.pierceT.toFixed(0) + "s");
   if (p.doubleT > 0) fx.push("✌️ " + p.doubleT.toFixed(0) + "s");
   if (p.bounceT > 0) fx.push("🪃 " + p.bounceT.toFixed(0) + "s");
-  fx.push(p.dashCd <= 0 ? "💨 dash listo" : "💨 " + p.dashCd.toFixed(1) + "s");
+  if (p.grenade && GRENADES[p.grenade]) fx.push(GRENADES[p.grenade].icon + " " + GRENADES[p.grenade].name + " lista");
+  fx.push(p.dashCd <= 0 ? "💨 esquiva lista" : "💨 " + p.dashCd.toFixed(1) + "s");
   $("effects").textContent = fx.join("  ");
   const shrinking = CIRCLE_PHASES.some(([a, b]) => S.time >= a - 5 && S.time < b);
   $("circle-warn").classList.toggle("hidden", !shrinking || !p.alive);
@@ -1856,6 +1858,13 @@ function playEvents(events) {
     } else if (ev.t === "death" && online.active) {
       const target = sim.entityById(ev.id);
       if (target) sim.spawnDeathFx(target, null);
+    } else if (ev.t === "hit" && online.active) {
+      sim.burst(ev.x, ev.y, "#ff5d5d", 14, 340);
+      sim.burst(ev.x, ev.y, "#ffffff", 8, 260);
+      if (ev.mine) sim.addLight(ev.x, ev.y, "#ffd23f", 90, 0.12, 0.5);
+    } else if (ev.t === "grenadeBoom" && online.active) {
+      sim.burst(ev.x, ev.y, ev.color || "#ff9d5c", 30, 420);
+      sim.addLight(ev.x, ev.y, ev.color || "#ff9d5c", 240, 0.3, 0.7);
     } else if (ev.t === "wallSmash" && online.active) {
       sim.burst(ev.x, ev.y, "#ffd23f", 16, 280);
       sim.addLight(ev.x, ev.y, "#ffd23f", 150, 0.2, 0.6);
@@ -1912,6 +1921,7 @@ function startOnlineMatch(config, youId, players) {
   sim.startMatch({
     mode: config.mode, mapIdx: config.mapIdx, difficulty: config.difficulty,
     players: (players || []).map(p => ({ id: p.id, name: p.name, charIdx: p.charIdx, team: p.team })),
+    botCount: config.botCount, lives: config.lives,
     viewerId: youId, online: true, fx: true,
   });
   $("menu").classList.add("hidden");
@@ -1923,9 +1933,15 @@ function applySnapshot(snap) {
   if (!online.active || !snap) return;
   online.lastSnapAt = performance.now();
   S.time = snap.time; S.circleR = snap.circleR;
+  const snapIds = new Set((snap.entities || []).map(se => se.id));
+  S.entities = S.entities.filter(e => snapIds.has(e.id) || e.id === online.youId);
   for (const se of snap.entities || []) {
     let e = sim.entityById(se.id);
-    if (!e) continue;
+    if (!e) {
+      e = sim.makeEntity(se.charIdx, se.team, se.id === online.youId, se.name, se.x, se.y, se.id, se.human);
+      S.entities.push(e);
+      if (se.id === online.youId) S.player = e;
+    }
     const jump = Math.hypot(se.x - e.x, se.y - e.y) > 320;
     e.tx = se.x; e.ty = se.y;
     if (jump || !e.alive && se.alive) { e.x = se.x; e.y = se.y; }
@@ -1937,6 +1953,7 @@ function applySnapshot(snap) {
     e.demoT = se.demoT; e.pierceT = se.pierceT; e.doubleT = se.doubleT;
     e.bounceT = se.bounceT; e.reloadT = se.reloadT; e.reloadTotal = se.reloadTotal;
     e.dashCd = se.dashCd; e.wallSmashCd = se.wallSmashCd; e.smashT = se.smashT;
+    e.lives = se.lives; e.respawnT = se.respawnT; e.invulnT = se.invulnT; e.grenade = se.grenade;
     e.muzzleT = se.muzzleT; e.hurtT = se.hurtT; e.z = se.z;
     e.transit = se.transit ? { kind: se.transit.kind } : null;
     if (e.charIdx !== se.charIdx) { e.charIdx = se.charIdx; e.char = CHARACTERS[se.charIdx]; }
