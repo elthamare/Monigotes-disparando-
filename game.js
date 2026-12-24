@@ -1656,7 +1656,19 @@ function toMenu() {
   $("menu").classList.remove("hidden");
   refreshMenu();
 }
+function lockLandscape() {
+  try {
+    const el = document.documentElement;
+    const fs = el.requestFullscreen ? el.requestFullscreen() : Promise.resolve();
+    Promise.resolve(fs).then(() => {
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock("landscape").catch(() => { /* el aviso CSS cubre */ });
+      }
+    }).catch(() => { /* sin pantalla completa: aviso CSS */ });
+  } catch (e) { /* no soportado */ }
+}
 function play() {
+  lockLandscape();
   online.active = false; online.awarded = false;
   $("menu").classList.add("hidden");
   $("end").classList.add("hidden");
@@ -1775,6 +1787,9 @@ function pollInput() {
     if (Math.hypot(dx, dy) > 8) {
       input.aimAngle = Math.atan2(dy, dx); input.aiming = true;
     }
+  }
+  if (input.pendingAim && performance.now() - input.pendingAim.t0 > TAP_MAX_MS) {
+    input.joyAim = input.pendingAim; input.pendingAim = null;
   }
   if (input.pendingAim) {
     const dx = input.pendingAim.x - input.pendingAim.ox;

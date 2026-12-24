@@ -34,8 +34,8 @@ const WALL_SMASH_DMG = 46;     // daño al terreno en el centro (cae cualquier c
 const AIM_LINE_LEN = 300;      // longitud máxima del indicador de apuntado (u)
 const CRATE_TIME = 82;         // segundo en que cae la caja de suministros
 const MAX_DECALS = 140, MAX_FOOTPRINTS = 170;
-const TAP_MAX_MS = 260;
-const TAP_MAX_PX = 18;
+const TAP_MAX_MS = 350;
+const TAP_MAX_PX = 30;
 const MAP_SCALE = 1.45; // las formas v1.1 se escalan a la arena v1.2
 const CELL = 15;                       // tamaño de cada "píxel" destructible del mundo
 const GRID_N = Math.ceil((ARENA_R * 2) / CELL); // 180 x 180 celdas
@@ -1234,8 +1234,19 @@ function stepVelocity(e, mx, my, dt, speedMul) {
    muro y gasta munición: no sustituye a demoler desde lejos. */
 function tryWallSmash(e, angle) {
   if (!e.alive || e.wallSmashCd > 0 || e.reloadT > 0 || e.ammo < 1) return false;
-  const d = wallAheadDist(e, angle, S.terrain);
-  if (d < 0 || d > WALL_SMASH_RANGE) return false;
+  /* Cono generoso: basta disparar más o menos hacia el muro que te
+     bloquea; se elige la celda pegada más cercana a tu dirección. */
+  let best = null;
+  for (let off = -55; off <= 55; off += 5) {
+    const a = angle + off * Math.PI / 180;
+    const dd = wallAheadDist(e, a, S.terrain);
+    if (dd < 0 || dd > WALL_SMASH_RANGE + 14) continue;
+    const score = Math.abs(off) + dd * 0.35;
+    if (!best || score < best.score) best = { a, d: dd, score };
+  }
+  if (!best) return false;
+  angle = best.a;
+  const d = best.d;
   const tx = e.x + Math.cos(angle) * (e.r + d + CELL * 0.5);
   const ty = e.y + Math.sin(angle) * (e.r + d + CELL * 0.5);
   e.ammo = Math.max(0, e.ammo - WALL_SMASH_AMMO);
@@ -1706,7 +1717,7 @@ function update(dt) {
       if (inp.quick) {
         inp.quick = false;
         const near = visibleEnemies(e, e.char.range)[0];
-        if (near) shoot(e, Math.atan2(near.e.y - e.y, near.e.x - e.x), QUICK_FIRE_FACTOR);
+        shoot(e, near ? Math.atan2(near.e.y - e.y, near.e.x - e.x) : e.angle, QUICK_FIRE_FACTOR);
       } else if (inp.firing && inp.aim !== null && inp.aim !== undefined && isFinite(inp.aim)) {
         shoot(e, inp.aim, 1);
       } else if (inp.aim !== null && inp.aim !== undefined && isFinite(inp.aim)) {

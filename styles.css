@@ -423,3 +423,16 @@ body {
   .sel-card, #maps .sel-card { width: 100%; }
   #picker-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 }
+
+/* Solo horizontal: en vertical, aviso a pantalla completa. */
+#rotate-hint { display: none; }
+@media (orientation: portrait) {
+  #rotate-hint {
+    display: flex; position: fixed; inset: 0; z-index: 100;
+    flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    background: #14101f; color: #f4ead5; text-align: center; padding: 24px;
+    font-size: 19px; line-height: 1.5;
+  }
+  .rotate-icon { font-size: 64px; animation: rotateHint 1.6s ease-in-out infinite; }
+  @keyframes rotateHint { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(90deg); } }
+}

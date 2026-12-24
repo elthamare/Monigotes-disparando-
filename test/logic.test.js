@@ -133,9 +133,9 @@ ok(G.charById("pirata").spread > G.charById("vaquero").spread, "el trabucazo dis
 
 /* --- Toque corto vs mantener --- */
 ok(G.classifyTap(120, 4) === "tap", "toque corto y quieto = disparo rápido");
-ok(G.classifyTap(259, 18) === "tap", "en el límite sigue siendo toque");
-ok(G.classifyTap(261, 4) === "hold", "mantener = apuntar");
-ok(G.classifyTap(80, 40) === "hold", "arrastrar = joystick de apuntado");
+ok(G.classifyTap(349, 30) === "tap", "en el límite sigue siendo toque");
+ok(G.classifyTap(351, 4) === "hold", "mantener = apuntar");
+ok(G.classifyTap(80, 31) === "hold", "arrastrar = joystick de apuntado");
 
 /* --- Inercia y bonus en línea recta --- */
 const runner = G.makeEntity(0, 99, false, "Test", 0, 0);
