@@ -19,11 +19,13 @@
   <canvas id="minimap" width="110" height="110"></canvas>
   <div id="hud-bottom">
     <div id="hp-wrap"><div id="hp-bar"></div><span id="hp-text">100</span></div>
+    <div id="ammo">🔫 6/6</div>
     <div id="effects"></div>
   </div>
   <div id="circle-warn" class="hidden">⚠️ ¡El círculo se cierra!</div>
   <div id="spectate" class="hidden">👀 Espectador: sigue tu compañero</div>
   <button id="btn-auto" type="button" aria-label="Disparo automático al enemigo visible más cercano">🎯<span>AUTO</span></button>
+  <button id="btn-reload" type="button" aria-label="Recargar el arma">🔄<span>RECARGA</span></button>
   <button id="btn-quit" type="button" aria-label="Salir al menú">✕</button>
 </div>
 
@@ -51,8 +53,9 @@
 
   <button id="btn-play" type="button">▶ ¡A DISPARAR!</button>
   <p class="controls-help">
-    📱 Móvil en horizontal: pulgar izquierdo para moverte, derecho para apuntar y disparar (joysticks flotantes). Botón 🎯 = fuego asistido al enemigo visible más cercano.<br>
-    ⌨️ Escritorio: WASD para moverte, ratón para apuntar, clic para disparar.
+    📱 Móvil en horizontal: pulgar izquierdo para moverte, derecho para apuntar y disparar (joysticks flotantes). Botón 🎯 = fuego asistido al enemigo visible más cercano. Botón 🔄 = recargar (también recarga solo al vaciar el cargador).<br>
+    ⌨️ Escritorio: WASD para moverte, ratón para apuntar, clic para disparar, R para recargar.<br>
+    🧱 El escenario se destruye pixel a pixel: abre huecos en los muros a disparos. Cada monigote se desbloquea con nivel + ganar una vez en su arena.
   </p>
 </div>
 
