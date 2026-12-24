@@ -436,3 +436,11 @@ body {
   .rotate-icon { font-size: 64px; animation: rotateHint 1.6s ease-in-out infinite; }
   @keyframes rotateHint { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(90deg); } }
 }
+
+#rooms-box { margin-top: 10px; text-align: left; }
+.rooms-head { display: flex; justify-content: space-between; align-items: center; font-weight: bold; color: #8be9c9; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; }
+#btn-refresh-rooms { font: inherit; font-size: 12px; font-weight: bold; background: #241a3f; color: #f4ead5; border: 2px solid #574b8a; padding: 4px 10px; cursor: pointer; }
+#rooms-list { list-style: none; display: flex; flex-direction: column; gap: 6px; margin-top: 7px; max-height: 180px; overflow-y: auto; }
+.room-item { width: 100%; text-align: left; font: inherit; font-size: 13.5px; font-weight: bold; background: rgba(24,16,46,.85); color: #f4ead5; border: 2px solid #574b8a; padding: 9px 11px; cursor: pointer; }
+.room-item:hover { border-color: #ffd23f; }
+.room-empty { color: #9d8fc4; font-size: 13px; padding: 6px 2px; }

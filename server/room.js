@@ -178,7 +178,7 @@ export class RoomLogic {
     this.randomUUID = opts.randomUUID || randomToken;
 
     this.state = "lobby";                     // 'lobby' | 'playing' | 'ended'
-    this.config = { mode: "solo", mapIdx: 0, difficulty: "normal" };
+    this.config = { mode: "solo", mapIdx: 0, difficulty: "normal", botCount: null, lives: 1 };
     this.players = new Map();                 // id -> jugador
     this.hostId = null;
     this.nextId = 1001;                       // ver nota de ids arriba
@@ -353,10 +353,7 @@ export class RoomLogic {
       return;
     }
 
-    if (this.state === "playing") {
-      this.error(conn, "La partida ya ha empezado; espera a la siguiente.");
-      return;
-    }
+    const hotJoin = this.state === "playing";
     if (this.players.size >= this.maxHumans) {
       this.error(conn, "La sala está llena (" + this.maxHumans + " jugadores).");
       return;
@@ -375,7 +372,18 @@ export class RoomLogic {
     conn.playerId = player.id;
     if (this.hostId === null || !this.players.has(this.hostId)) this.hostId = player.id;
     this.sendWelcome(conn, player, false);
-    this.broadcastLobby();
+    if (hotJoin && this.sim && typeof this.sim.addPlayer === "function") {
+      player.team = this.config.mode === "duos"
+        ? Math.floor(this.matchPlayers.length / 2) : this.matchPlayers.length;
+      const ent = this.sim.addPlayer({ id: player.id, name: player.name, charIdx: player.charIdx, team: player.team });
+      if (ent) {
+        this.matchPlayers.push({ id: player.id, name: player.name, charIdx: player.charIdx, team: player.team });
+        this.send(conn, this.startPayload(player));
+        if (this.lastSnap) this.send(conn, { ...this.lastSnap, t: "snap", events: [], terrainChanges: [...this.terrainAccum.values()] });
+      }
+    } else {
+      this.broadcastLobby();
+    }
     this.emitChange();
   }
   sendWelcome(conn, player, reconnected) {
@@ -398,6 +406,9 @@ export class RoomLogic {
     if (msg.mode !== undefined) this.config.mode = sanitizeMode(msg.mode);
     if (msg.mapIdx !== undefined) this.config.mapIdx = sanitizeMapIdx(msg.mapIdx);
     if (msg.difficulty !== undefined) this.config.difficulty = sanitizeDifficulty(msg.difficulty);
+    if (msg.botCount !== undefined) this.config.botCount = msg.botCount === null ? null
+      : Math.max(0, Math.min(14, Math.round(Number(msg.botCount) || 0)));
+    if (msg.lives !== undefined) this.config.lives = Math.max(1, Math.min(9, Math.round(Number(msg.lives) || 1)));
     this.broadcastLobby();
     this.emitChange();
   }
@@ -465,6 +476,8 @@ export class RoomLogic {
         mapIdx: this.config.mapIdx,
         difficulty: this.config.difficulty,
         players: simPlayers,
+        botCount: this.config.botCount,
+        lives: this.config.lives,
         fillBots: true,
         fx: false,
         online: true,

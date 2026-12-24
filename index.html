@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#14101f">
 <title>Monigotes disparando</title>
-<link rel="stylesheet" href="styles.css?v=157">
+<link rel="stylesheet" href="styles.css?v=158">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <meta name="mobile-web-app-capable" content="yes">
@@ -85,6 +85,10 @@
       <button id="btn-join-room" type="button" class="big-action big-action-join">🔑 Unirse a una sala</button>
     </div>
     <p id="net-status" class="net-status" role="status" aria-live="polite"></p>
+    <div id="rooms-box">
+      <div class="rooms-head"><span>Salas disponibles</span><button id="btn-refresh-rooms" type="button">↻ Actualizar</button></div>
+      <ul id="rooms-list"><li class="room-empty">Buscando salas…</li></ul>
+    </div>
   </section>
 
   <section class="menu-section settings-section">
@@ -175,6 +179,22 @@
         </div>
       </div>
 
+      <div class="lobby-field">
+        <span class="lobby-field-label" id="lobby-bots-label">Número de bots</span>
+        <div class="stepper" role="group" aria-labelledby="lobby-bots-label">
+          <button id="btn-bots-prev" type="button" aria-label="Menos bots">◀</button>
+          <span id="lobby-bots-name" class="stepper-value">Rellenar</span>
+          <button id="btn-bots-next" type="button" aria-label="Más bots">▶</button>
+        </div>
+      </div>
+      <div class="lobby-field">
+        <span class="lobby-field-label" id="lobby-lives-label">Vidas (respawn)</span>
+        <div class="stepper" role="group" aria-labelledby="lobby-lives-label">
+          <button id="btn-lives-prev" type="button" aria-label="Menos vidas">◀</button>
+          <span id="lobby-lives-name" class="stepper-value">1</span>
+          <button id="btn-lives-next" type="button" aria-label="Más vidas">▶</button>
+        </div>
+      </div>
       <p id="lobby-host-note" class="lobby-hint"></p>
       <button id="btn-start-room" type="button" class="big-action big-action-solo">▶ ¡Empezar partida!</button>
       <p id="lobby-status" class="net-status" role="status" aria-live="polite"></p>
@@ -195,8 +215,8 @@
   </div>
 </div>
 
-<script src="sim.js?v=157"></script>
-<script src="game.js?v=157"></script>
-<script src="net.js?v=157"></script>
+<script src="sim.js?v=158"></script>
+<script src="game.js?v=158"></script>
+<script src="net.js?v=158"></script>
 </body>
 </html>

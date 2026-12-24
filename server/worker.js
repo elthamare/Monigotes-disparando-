@@ -59,6 +59,12 @@ async function handleFetch(request, env) {
     });
   }
 
+  if (path === "/api/rooms" && request.method === "GET") {
+    if (!env || !env.DIRECTORY) return json({ rooms: [] });
+    const stub = env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
+    const res = await stub.fetch("https://directory/list");
+    return json(await res.json());
+  }
   if (path === "/api/rooms") {
     if (request.method !== "POST") return json({ error: "Método no permitido." }, 405);
     if (!env || !env.ROOMS) {
@@ -95,7 +101,9 @@ async function handleFetch(request, env) {
       return json({ error: "Servidor mal configurado: falta el binding ROOMS." }, 500);
     }
     const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-    return stub.fetch(request);
+    const fwd = new Request(request, { headers: new Headers(request.headers) });
+    fwd.headers.set("x-room-code", code);
+    return stub.fetch(fwd);
   }
 
   return json({ error: "Ruta no encontrada." }, 404);
@@ -144,7 +152,24 @@ export class Room {
   /* Guarda el lobby para hibernar; sala vacía = borrar el estado.
      Las escrituras se encadenan para que no se pisen entre sí.
      Solo se escribe en cambios de lobby, nunca por input/snapshot. */
+  reportDirectory() {
+    if (!this.env || !this.env.DIRECTORY || !this.code) return;
+    const logic = this.logic;
+    const host = [...logic.players.values()].find(p => p.id === logic.hostId);
+    const info = {
+      code: this.code,
+      host: host ? host.name : "Monigote",
+      players: [...logic.players.values()].filter(p => p.connected).length,
+      state: logic.state,
+      mode: logic.config.mode, mapIdx: logic.config.mapIdx,
+      botCount: logic.config.botCount, lives: logic.config.lives,
+      updated: Date.now(),
+    };
+    const stub = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory"));
+    stub.fetch("https://directory/report", { method: "POST", body: JSON.stringify(info) }).catch(() => {});
+  }
   persist() {
+    this.reportDirectory();
     const logic = this.logic;
     this.persistChain = this.persistChain.then(async () => {
       try {
@@ -156,6 +181,8 @@ export class Room {
   }
 
   async fetch(request) {
+    const codeHdr = request.headers.get("x-room-code");
+    if (codeHdr) this.code = codeHdr;
     const url = new URL(request.url);
     if (url.pathname === "/internal/status") {
       return json(this.logic.status());
@@ -201,5 +228,31 @@ export class Room {
   }
   webSocketError(ws) {
     this.logic.handleClose(this.connFor(ws));
+  }
+}
+
+/* Directorio de salas públicas: una sola instancia guarda las salas
+   con jugadores y las lista; caducan a los 90 s sin reporte. */
+export class Directory {
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+  async fetch(request) {
+    const url = new URL(request.url);
+    const rooms = (await this.ctx.storage.get("rooms")) || {};
+    const now = Date.now();
+    for (const code of Object.keys(rooms)) {
+      if (now - rooms[code].updated > 90000 || rooms[code].players < 1) delete rooms[code];
+    }
+    if (url.pathname === "/report" && request.method === "POST") {
+      try {
+        const info = JSON.parse(await request.text());
+        if (info && info.code && info.players > 0) rooms[info.code] = info;
+        else if (info && info.code) delete rooms[info.code];
+      } catch (e) { /* reporte inválido */ }
+      await this.ctx.storage.put("rooms", rooms);
+      return json({ ok: true });
+    }
+    await this.ctx.storage.put("rooms", rooms);
+    const list = Object.values(rooms).sort((a, b) => b.updated - a.updated).slice(0, 30);
+    return json({ rooms: list });
   }
 }

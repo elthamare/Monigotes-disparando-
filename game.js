@@ -1633,7 +1633,14 @@ function updateHud() {
   $("effects").textContent = fx.join("  ");
   const shrinking = CIRCLE_PHASES.some(([a, b]) => S.time >= a - 5 && S.time < b);
   $("circle-warn").classList.toggle("hidden", !shrinking || !p.alive);
-  $("spectate").classList.toggle("hidden", p.alive);
+  const spec = $("spectate");
+  spec.classList.toggle("hidden", p.alive);
+  if (!p.alive) spec.textContent = p.respawnT > 0
+    ? "💀 Reapareces en " + Math.ceil(p.respawnT) + "s · vidas restantes: " + p.lives
+    : "👀 Espectador: sigue tu compañero";
+  if (p.lives !== undefined && (S.livesPerPlayer || 1) > 1) {
+    $("hp-text").textContent += "  ❤️×" + (p.lives + (p.alive ? 1 : 0));
+  }
 }
 
 function showEnd() {

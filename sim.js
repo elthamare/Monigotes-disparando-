@@ -807,7 +807,7 @@ function makeEntity(charIdx, team, isPlayer, name, x, y, id, human) {
     reloadT: 0, reloadTotal: 0,
     buildT: 0, demoT: 0, pierceT: 0, muzzleT: 0,
     doubleT: 0, bounceT: 0, buildCd: 0,
-    dashCd: 0, dashT: 0, dashDx: 0, dashDy: 0, wallSmashCd: 0, smashT: 0,
+    dashCd: 0, dashT: 0, dashDx: 0, dashDy: 0, wallSmashCd: 0, smashT: 0, lives: 1, respawnT: 0, invulnT: 0, deathX: 0, deathY: 0,
     portalCd: 0, mobilityCd: 0, transit: null, hidden: false, z: 0,
     personality: isPlayer ? "equilibrado" : PERSONALITY_IDS[Math.floor(Math.random() * PERSONALITY_IDS.length)],
     lastStepMark: 0,
@@ -870,8 +870,13 @@ function startMatch(config) {
   S.crate = { state: "waiting", x: 0, y: 0, z: 1, t: 0 };
   S.time = 0; S.circleR = ARENA_R; S.powerTimer = 0; S.endTimer = -1; S.xpAwarded = false;
   S.collectChanges = true;
-  const total = S.mode === "duos" ? 16 : 15;
-  const humans = (config.players || []).slice(0, total);
+  const cap = S.mode === "duos" ? 16 : 15;
+  const humans = (config.players || []).slice(0, cap);
+  const botCount = config.botCount === undefined || config.botCount === null
+    ? cap - Math.max(humans.length, S.online ? 0 : 1)
+    : clamp(Math.round(config.botCount), 0, cap);
+  const total = Math.min(cap, Math.max(humans.length, S.online ? 0 : 1) + botCount);
+  S.livesPerPlayer = clamp(Math.round(config.lives || 1), 1, 9);
   const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   let botName = 0;
   for (let i = 0; i < total; i++) {
@@ -919,6 +924,7 @@ function startMatch(config) {
     const e = makeEntity(charIdx, team, isViewer, name, x, y,
       human ? human.id : undefined, !!human || isViewer);
     e.angle = Math.atan2(-y, -x);
+    e.lives = S.livesPerPlayer;
     S.entities.push(e);
     if (isViewer) S.player = e;
   }
@@ -1321,7 +1327,7 @@ function shoot(e, angle, rateFactor) {
   return true;
 }
 function damage(target, amount, attacker) {
-  if (!target.alive || target.hidden) return;
+  if (!target.alive || target.hidden || target.invulnT > 0) return;
   if (target.shieldT > 0) {
     burst(target.x, target.y, "#57e6ff", 4);
     addLight(target.x, target.y, "#57e6ff", 85, 0.12, 0.4);
@@ -1342,6 +1348,9 @@ function damage(target, amount, attacker) {
   }
   if (target.hp <= 0) {
     target.hp = 0; target.alive = false; target.transit = null; target.hidden = false;
+    target.lives = Math.max(0, (target.lives || 1) - 1);
+    target.deathX = target.x; target.deathY = target.y;
+    target.respawnT = target.lives > 0 ? 3 : 0;
     spawnDeathFx(target, attacker);
     emitSfx("death", target.x, target.y, );
     if (target.isPlayer) { S.shake = Math.min(11, S.shake + 6); emitVibrate([70, 40, 120]); }
@@ -1651,7 +1660,7 @@ function moveEntity(e, mx, my, dt) {
 /* ---------- Actualización de la partida ---------- */
 function aliveTeams() {
   const teams = new Set();
-  for (const e of S.entities) if (e.alive) teams.add(e.team);
+  for (const e of S.entities) if (e.alive || e.respawnT > 0) teams.add(e.team);
   return teams;
 }
 function spectateTarget() {
@@ -1680,7 +1689,25 @@ function update(dt) {
   const zoneDps = 5 + S.time / 20;
 
   for (const e of S.entities) {
-    if (!e.alive) continue;
+    if (!e.alive) {
+      if (e.respawnT > 0) {
+        e.respawnT -= dt;
+        if (e.respawnT <= 0 && !S.ended) {
+          let px = e.deathX, py = e.deathY;
+          for (let k = 0; k < 24; k++) {
+            const a = rand(0, Math.PI * 2), dd = rand(90, 190);
+            const cx = e.deathX + Math.cos(a) * dd, cy = e.deathY + Math.sin(a) * dd;
+            if (Math.hypot(cx, cy) < Math.min(S.circleR, ARENA_R) - 40 && !insideWall(cx, cy, e.r + 4)) { px = cx; py = cy; break; }
+          }
+          e.x = px; e.y = py; e.hp = e.maxHp; e.alive = true; e.invulnT = 2;
+          e.ammo = e.char.mag; e.reloadT = 0; e.vx = 0; e.vy = 0;
+          burst(e.x, e.y, "#8be9c9", 16, 260);
+          emitEvent({ t: "respawn", id: e.id, x: Math.round(e.x), y: Math.round(e.y), lives: e.lives });
+        }
+      }
+      continue;
+    }
+    e.invulnT = Math.max(0, e.invulnT - dt);
     e.fireCd -= dt;
     updateAmmo(e, dt);
     e.speedT = Math.max(0, e.speedT - dt);
@@ -1948,6 +1975,25 @@ function setInput(id, input) {
   if (input.dash) e.input.dash = true;
   return true;
 }
+function addPlayer(p) {
+  if (!p || entityById(p.id)) return entityById(p && p.id);
+  const cap = S.mode === "duos" ? 16 : 15;
+  if (S.entities.length >= cap && !S.entities.some(e => !e.human && e.alive)) return null;
+  const bot = S.entities.find(e => !e.human);
+  let x, y, team;
+  if (bot && S.entities.length >= cap) {
+    x = bot.x; y = bot.y; team = p.team !== undefined ? p.team : bot.team;
+    S.entities.splice(S.entities.indexOf(bot), 1);
+  } else {
+    const pt = freePoint(Math.min(S.circleR, ARENA_R) * 0.8);
+    x = pt.x; y = pt.y;
+    team = p.team !== undefined ? p.team : (S.mode === "duos" ? Math.floor(S.entities.length / 2) : S.entities.length);
+  }
+  const e = makeEntity(clamp(p.charIdx | 0, 0, CHARACTERS.length - 1), team, false, p.name || "Monigote", x, y, p.id, true);
+  e.lives = S.livesPerPlayer || 1; e.invulnT = 2;
+  S.entities.push(e);
+  return e;
+}
 function setHuman(id, human, connected) {
   const e = entityById(id);
   if (!e) return false;
@@ -1975,6 +2021,7 @@ function snapshot() {
       bounceT: Math.round(e.bounceT * 10) / 10, reloadT: Math.round(e.reloadT * 100) / 100,
       reloadTotal: e.reloadTotal, dashCd: Math.round(e.dashCd * 100) / 100,
       wallSmashCd: Math.round(e.wallSmashCd * 100) / 100, smashT: Math.round(e.smashT * 100) / 100,
+      lives: e.lives, respawnT: Math.round(e.respawnT * 10) / 10, invulnT: Math.round(e.invulnT * 10) / 10,
       muzzleT: Math.round(e.muzzleT * 100) / 100, hurtT: Math.round(e.hurtT * 100) / 100,
       z: Math.round((e.z || 0) * 100) / 100,
       transit: e.transit ? { kind: e.transit.kind } : null,
@@ -2006,7 +2053,7 @@ function snapshot() {
     spreadFor, classifyTap, stepVelocity, critterFleeRadius, updateCritters,
     particleBudget, lightBudget, noteFrameTime, addParticle, addLight,
     addSparks, burst, spawnDeathFx, updateDeathFx, startTransit, updateTransit,
-    checkFeatures, updateCrate, finishMatch, aliveTeams, spectateTarget,
+    checkFeatures, updateCrate, finishMatch, aliveTeams, spectateTarget, addPlayer,
   };
 }
 

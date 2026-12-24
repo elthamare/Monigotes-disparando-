@@ -115,7 +115,7 @@ const SERVER_URL =
     isHost: false,
     hostId: null,
     players: [],
-    config: { mode: "solo", mapIdx: 0, difficulty: "normal" },
+    config: { mode: "solo", mapIdx: 0, difficulty: "normal", botCount: null, lives: 1 },
     charIdx: 0,
     name: "",
     connected: false,
@@ -368,6 +368,13 @@ const SERVER_URL =
         b.disabled = !host;
       });
     }
+    const botsName = $("lobby-bots-name");
+    if (botsName) botsName.textContent = state.config.botCount === null ? "Rellenar" : String(state.config.botCount);
+    const livesName = $("lobby-lives-name");
+    if (livesName) livesName.textContent = String(state.config.lives || 1);
+    for (const id of ["btn-bots-prev", "btn-bots-next", "btn-lives-prev", "btn-lives-next"]) {
+      const el = $(id); if (el) el.disabled = !host;
+    }
     const note = $("lobby-host-note");
     if (note) {
       note.textContent = host
@@ -561,7 +568,8 @@ const SERVER_URL =
         if (pendingInitialConfig && state.isHost) {
           pendingInitialConfig = false;
           send({ t: "config", mode: state.config.mode,
-                 mapIdx: state.config.mapIdx, difficulty: state.config.difficulty });
+                 mapIdx: state.config.mapIdx, difficulty: state.config.difficulty,
+                 botCount: state.config.botCount, lives: state.config.lives });
         }
         if (state.phase === "lobby") {
           showLobby();
@@ -580,6 +588,9 @@ const SERVER_URL =
             mapIdx: Number.isInteger(msg.config.mapIdx) ? msg.config.mapIdx : state.config.mapIdx,
             difficulty: ["facil", "normal", "dificil"].includes(msg.config.difficulty)
               ? msg.config.difficulty : state.config.difficulty,
+            botCount: msg.config.botCount === null || Number.isInteger(msg.config.botCount)
+              ? msg.config.botCount : state.config.botCount,
+            lives: Number.isInteger(msg.config.lives) ? msg.config.lives : state.config.lives,
           };
         }
         if (msg.hostId != null) state.hostId = msg.hostId;
@@ -613,6 +624,9 @@ const SERVER_URL =
             mapIdx: Number.isInteger(msg.config.mapIdx) ? msg.config.mapIdx : state.config.mapIdx,
             difficulty: ["facil", "normal", "dificil"].includes(msg.config.difficulty)
               ? msg.config.difficulty : state.config.difficulty,
+            botCount: msg.config.botCount === null || Number.isInteger(msg.config.botCount)
+              ? msg.config.botCount : state.config.botCount,
+            lives: Number.isInteger(msg.config.lives) ? msg.config.lives : state.config.lives,
           };
         }
         if (Array.isArray(msg.players)) state.players = msg.players;
@@ -704,7 +718,7 @@ const SERVER_URL =
       return true;
     }
     const sel = prepareJoin();
-    state.config = { mode: sel.mode, mapIdx: sel.mapIdx, difficulty: sel.difficulty };
+    state.config = { mode: sel.mode, mapIdx: sel.mapIdx, difficulty: sel.difficulty, botCount: null, lives: 1 };
     setBusy(true);
     status("Creando tu sala…", "info");
     let code = null;
@@ -823,10 +837,18 @@ const SERVER_URL =
     if (["facil", "normal", "dificil"].includes(partial.difficulty)) {
       state.config.difficulty = partial.difficulty;
     }
+    if (partial.botCount === null || Number.isInteger(partial.botCount)) {
+      state.config.botCount = partial.botCount === null ? null
+        : Math.max(0, Math.min(14, partial.botCount));
+    }
+    if (Number.isInteger(partial.lives)) {
+      state.config.lives = Math.max(1, Math.min(9, partial.lives));
+    }
     renderLobby();
     if (state.code && state.isHost) {
       send({ t: "config", mode: state.config.mode,
-             mapIdx: state.config.mapIdx, difficulty: state.config.difficulty });
+             mapIdx: state.config.mapIdx, difficulty: state.config.difficulty,
+             botCount: state.config.botCount, lives: state.config.lives });
     }
   }
   function startMatch() {
@@ -950,6 +972,39 @@ const SERVER_URL =
     return true;
   }
 
+  async function refreshRooms() {
+    const list = $("rooms-list");
+    if (!list || !isConfigured()) return;
+    try {
+      const res = await fetch(httpBase() + "/api/rooms");
+      const data = await res.json();
+      const rooms = (data && data.rooms) || [];
+      list.textContent = "";
+      if (!rooms.length) {
+        const li = document.createElement("li");
+        li.className = "room-empty";
+        li.textContent = "No hay salas ahora. Crea una y aparecerá aquí 👥";
+        list.appendChild(li);
+        return;
+      }
+      const maps = catalogNames("map");
+      for (const room of rooms) {
+        const li = document.createElement("li");
+        const btn = document.createElement("button");
+        btn.type = "button"; btn.className = "room-item";
+        btn.textContent = "👑 " + (room.host || "Monigote") + " · " + room.players + " jugador" + (room.players === 1 ? "" : "es") +
+          " · " + (maps[room.mapIdx] || "Arena") + " · " + (room.mode === "duos" ? "Dúos" : "Solo") +
+          (room.state === "playing" ? " · ▶ en partida (puedes entrar)" : " · en espera") +
+          " · " + room.code;
+        btn.addEventListener("click", () => joinRoom(room.code));
+        li.appendChild(btn);
+        list.appendChild(li);
+      }
+    } catch (e) {
+      list.innerHTML = "<li class='room-empty'>No se pudieron cargar las salas.</li>";
+    }
+  }
+
   /* ---------------- Enganche con la interfaz ---------------- */
   function bindUI() {
     const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
@@ -985,6 +1040,11 @@ const SERVER_URL =
     on("btn-char-next", "click", () => cycleChar(1));
     on("btn-map-prev", "click", () => setConfig({ mapIdx: state.config.mapIdx - 1 }));
     on("btn-map-next", "click", () => setConfig({ mapIdx: state.config.mapIdx + 1 }));
+    on("btn-bots-prev", "click", () => setConfig({ botCount: state.config.botCount === null ? 14 : state.config.botCount - 1 < 0 ? null : state.config.botCount - 1 }));
+    on("btn-bots-next", "click", () => setConfig({ botCount: state.config.botCount === null ? 0 : state.config.botCount + 1 > 14 ? null : state.config.botCount + 1 }));
+    on("btn-lives-prev", "click", () => setConfig({ lives: (state.config.lives || 1) - 1 }));
+    on("btn-lives-next", "click", () => setConfig({ lives: (state.config.lives || 1) + 1 }));
+    on("btn-refresh-rooms", "click", () => refreshRooms());
     if (typeof document !== "undefined") {
       document.querySelectorAll("[data-lobby-mode]").forEach((b) => {
         b.addEventListener("click", () => setConfig({ mode: b.dataset.lobbyMode }));
@@ -1031,9 +1091,11 @@ const SERVER_URL =
     }
     const sel = selection();
     state.charIdx = sel.charIdx;
-    state.config = { mode: sel.mode, mapIdx: sel.mapIdx, difficulty: sel.difficulty };
+    state.config = { mode: sel.mode, mapIdx: sel.mapIdx, difficulty: sel.difficulty, botCount: null, lives: 1 };
     state.name = sel.name;
     renderLobby();
+    refreshRooms();
+    setInterval(() => { if (!state.code) refreshRooms(); }, 15000);
 
     let salaParam = null;
     try { salaParam = new URLSearchParams(location.search).get("sala"); } catch (e) { /* nada */ }

@@ -44,6 +44,10 @@ function makeStubSim() {
       if (e) e.input = input;
       return !!e;
     },
+    addPlayer(p) {
+      const e = { id: p.id, name: p.name, charIdx: p.charIdx, team: p.team, human: true, connected: true, alive: true, x: 0, y: 0, hp: 100, ammo: 6, angle: 0, kills: 0, input: { mx: 0, my: 0, aim: null, firing: false, quick: false, dash: false } };
+      sim.entities.push(e); return e;
+    },
     setHuman(id, human, connected) {
       sim.setHumanCalls.push([id, human, connected]);
       const e = sim.entities.find((en) => en.id === id);
@@ -278,10 +282,10 @@ async function main() {
     send(logic, ben.conn, { t: "input", mx: 1, my: 0 });
     eq(sim.inputs.length, afterFlood + 1, "tras 1 s vuelven a pasar inputs");
 
-    /* Unirse en plena partida sin token: error. */
+    /* Unirse en plena partida: hot-join con welcome y start. */
     const late = join(logic, "Tarde");
-    eq(late.welcome, null, "sin welcome en plena partida");
-    ok(late.socket.last("error").msg.includes("empezado"), "error de partida empezada");
+    ok(late.welcome, "welcome en plena partida (hot-join)");
+    ok(late.socket.last("start"), "start al unirse en plena partida");
     void cid;
   }
 
