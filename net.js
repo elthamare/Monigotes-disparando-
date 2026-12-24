@@ -93,7 +93,8 @@
    cargar net.js; si está definido, manda sobre esta constante.)
    ===================================================================== */
 const SERVER_URL =
-  (typeof globalThis !== "undefined" && globalThis.MONIGOTES_SERVER_URL) || "";
+  (typeof globalThis !== "undefined" && globalThis.MONIGOTES_SERVER_URL) ||
+  "https://monigotes-server.elthamare.workers.dev";
 
 (function () {
   /* ---------------- Constantes y estado ---------------- */
