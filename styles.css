@@ -12,11 +12,19 @@ body {
 /* ---------- Menú ---------- */
 #menu, #end {
   position: fixed; inset: 0; overflow-y: auto;
-  background: radial-gradient(ellipse at 50% 0%, #2b1e4a 0%, #14101f 70%);
+  background:
+    radial-gradient(ellipse 70% 45% at 50% -5%, rgba(255,210,63,.22), transparent 60%),
+    radial-gradient(ellipse 55% 40% at 85% 110%, rgba(255,93,93,.18), transparent 65%),
+    radial-gradient(ellipse 55% 40% at 10% 105%, rgba(87,230,255,.14), transparent 65%),
+    radial-gradient(ellipse at 50% 0%, #2b1e4a 0%, #14101f 72%);
   display: flex; flex-direction: column; align-items: center;
   padding: 18px 14px 30px; text-align: center; z-index: 10;
 }
-#menu h1, #end h1 {
+@keyframes titleGlow {
+  0%, 100% { text-shadow: 4px 4px 0 #b33a3a, 8px 8px 0 rgba(0,0,0,.45), 0 0 18px rgba(255,210,63,.25); }
+  50% { text-shadow: 4px 4px 0 #b33a3a, 8px 8px 0 rgba(0,0,0,.45), 0 0 34px rgba(255,210,63,.55); }
+}
+#menu h1, #end h1 { animation: titleGlow 2.6s ease-in-out infinite;
   font-size: clamp(34px, 9vw, 58px); line-height: 0.95; letter-spacing: 2px;
   color: #ffd23f; text-shadow: 4px 4px 0 #b33a3a, 8px 8px 0 rgba(0,0,0,.45);
 }
@@ -34,8 +42,10 @@ body {
 .card {
   background: #201737; border: 3px solid #574b8a; color: #f4ead5;
   padding: 10px 8px; width: 150px; cursor: pointer; font-family: inherit;
-  box-shadow: 4px 4px 0 rgba(0,0,0,.4);
+  box-shadow: 4px 4px 0 rgba(0,0,0,.4), inset 0 1px 0 rgba(255,248,224,.14);
+  transition: transform .12s ease, border-color .12s ease, background .12s ease;
 }
+.card:hover { transform: translate(-1px,-2px); border-color: #8b7cc4; }
 .card canvas { image-rendering: pixelated; display: block; margin: 0 auto 6px; }
 .card .name { font-weight: bold; font-size: 15px; }
 .card .weapon { color: #ffd23f; font-size: 12px; margin: 2px 0; }
@@ -54,6 +64,11 @@ body {
 .mode small { font-weight: normal; font-size: 11px; color: #cbbfe8; }
 .mode.selected { border-color: #ffd23f; background: #33204f; }
 
+@keyframes playPulse {
+  0%, 100% { box-shadow: 0 6px 0 #b8860b, 0 10px 18px rgba(0,0,0,.5), 0 0 0 rgba(255,210,63,0); }
+  50% { box-shadow: 0 6px 0 #b8860b, 0 10px 22px rgba(0,0,0,.5), 0 0 26px rgba(255,210,63,.55); }
+}
+#btn-play { animation: playPulse 1.8s ease-in-out infinite; }
 #btn-play, .end-buttons button {
   margin-top: 24px; font-family: inherit; font-size: clamp(20px, 5vw, 26px); font-weight: bold;
   letter-spacing: 1px; color: #1c1206; background: #ffd23f; border: 3px solid #fff3c4;
@@ -64,12 +79,12 @@ body {
 
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
-#hud-top {
+#hud-top { backdrop-filter: blur(3px); box-shadow: 0 4px 14px rgba(0,0,0,.45);
   position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
   display: flex; gap: 14px; background: rgba(16,10,30,.72); border: 2px solid rgba(255,210,63,.55);
   padding: 5px 16px; font-weight: bold; font-size: 17px;
 }
-#minimap {
+#minimap { box-shadow: 0 4px 14px rgba(0,0,0,.45);
   position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right));
   background: rgba(16,10,30,.72); border: 2px solid rgba(255,210,63,.55); image-rendering: pixelated;
 }
@@ -91,24 +106,6 @@ body {
   font-weight: bold; font-size: 16px; white-space: nowrap;
 }
 #spectate { background: rgba(16,10,30,.85); border-color: #8be9c9; }
-#btn-auto {
-  position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: 118px;
-  width: 74px; height: 74px; border-radius: 50%; pointer-events: auto;
-  background: rgba(255,93,93,.28); border: 3px solid rgba(255,150,150,.9);
-  color: #fff; font-family: inherit; font-size: 24px; font-weight: bold;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
-}
-#btn-auto span { font-size: 11px; letter-spacing: 1px; }
-#btn-auto.active { background: rgba(255,93,93,.65); }
-#btn-reload {
-  position: absolute; right: max(102px, calc(env(safe-area-inset-right) + 84px)); bottom: 128px;
-  width: 62px; height: 62px; border-radius: 50%; pointer-events: auto;
-  background: rgba(255,210,63,.25); border: 3px solid rgba(255,210,63,.9);
-  color: #fff; font-family: inherit; font-size: 20px; font-weight: bold;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
-}
-#btn-reload span { font-size: 9px; letter-spacing: 1px; }
-#btn-reload:active { background: rgba(255,210,63,.6); }
 #btn-quit {
   position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left));
   width: 40px; height: 40px; pointer-events: auto; font-family: inherit; font-size: 18px; font-weight: bold;

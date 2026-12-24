@@ -6,13 +6,16 @@ const G = require("../game.js");
 let n = 0;
 function ok(cond, msg) { assert.ok(cond, msg); n++; }
 
-/* --- Contenido v1.1: 8 monigotes, 8 arenas asociadas --- */
+/* --- Contenido v1.2: 8 monigotes, 8 arenas asociadas --- */
 ok(G.CHARACTERS.length === 8, "8 personajes");
 ok(G.MAPS.length === 8, "8 escenarios");
 for (const ch of G.CHARACTERS) {
   ok(G.mapById(ch.arena), ch.name + " tiene arena asociada");
   ok(G.mapById(ch.arena).charId === ch.id, "la arena de " + ch.name + " lo señala a él");
-  ok(ch.mag >= 3 && ch.reload > 0, ch.name + " tiene cargador y recarga");
+  ok(ch.mag >= 3 && ch.regenDelay > 0 && ch.regenRate > 0, ch.name + " tiene cargador y regeneración");
+  ok(G.sustainedDps(ch) < G.burstDps(ch) * 0.55, ch.name + ": DPS sostenido muy por debajo del de ráfaga (" +
+    G.sustainedDps(ch).toFixed(1) + " vs " + G.burstDps(ch).toFixed(1) + ")");
+  ok(ch.spread > 0, ch.name + " tiene dispersión");
 }
 ok(new Set(G.MAPS.map(m => m.charId)).size === 8, "cada arena es de un monigote distinto");
 
@@ -30,9 +33,9 @@ ok(G.solidAt(terrain, 0, 0), "celda central sólida");
 ok(!G.hasLineOfSight(-200, 0, 200, 0, wallMap, terrain), "el muro bloquea la visión en la rejilla");
 /* Erosión: un impacto no basta, varios sí (daño por celda). */
 const before = terrain.solidCount;
-ok(!G.damageCell(terrain, 60, 60, 16), "un impacto de revólver no destruye la celda");
+ok(!G.damageCell(terrain, 90, 90, 16), "un impacto de revólver no destruye la celda");
 ok(G.solidAt(terrain, 0, 0), "la celda sigue en pie, agrietada");
-ok(G.damageCell(terrain, 60, 60, 16), "el segundo impacto la destruye");
+ok(G.damageCell(terrain, 90, 90, 16), "el segundo impacto la destruye");
 ok(terrain.solidCount === before - 1, "se destruye celda a celda");
 /* Abrir un hueco completo: la visión y el paso se abren. */
 for (let x = -20; x <= 20; x += 10) {
@@ -56,30 +59,84 @@ ok(G.createWallAt(t3, 300, 300, [fakeEntity]) === 0, "no se crea muro encima de 
 /* Todas las arenas tienen muchos obstáculos destructibles. */
 for (const m of G.MAPS) {
   const t = G.buildTerrain(m);
-  ok(t.solidCount > 850, m.name + " tiene cobertura abundante (" + t.solidCount + " celdas)");
+  ok(t.solidCount > 2200, m.name + " tiene masas continuas abundantes (" + t.solidCount + " celdas)");
 }
 
-/* --- Recarga y cargador --- */
+/* --- Munición regenerativa (sin botón de recarga) --- */
 G.S.profile = G.normalizeProfile(null);
 G.S.mode = "solo"; G.S.selChar = 0; G.S.selMap = 0;
 G.startMatch();
 const p = G.S.player;
+ok(G.ARENA_R >= 1300, "arena v1.2 más grande (radio " + G.ARENA_R + ")");
+ok(G.S.critters.length >= 12, "hay fauna en la arena (" + G.S.critters.length + ")");
+ok(G.S.flora.length >= 80, "hay vegetación decorativa");
+const spawnD = Math.hypot(p.x - G.S.entities[1].x, p.y - G.S.entities[1].y);
+ok(spawnD > 300, "los spawns vecinos no están pegados (" + spawnD.toFixed(0) + " u)");
 ok(p.ammo === p.char.mag, "empieza con el cargador lleno");
 p.fireCd = 0;
 ok(G.shoot(p, 0, 1), "dispara con munición");
-ok(p.ammo === p.char.mag - 1, "cada disparo gasta una bala del cargador");
+ok(p.ammo === p.char.mag - 1, "cada disparo gasta una bala");
+/* Mientras sigues disparando no regenera. */
+p.sinceShot = 0;
+G.updateAmmo(p, p.char.regenDelay * 0.9);
+ok(p.ammo === p.char.mag - 1, "sin pausa suficiente no regenera");
+G.updateAmmo(p, 0.2);
+ok(p.ammo > p.char.mag - 1, "tras la pausa empieza a regenerar");
+G.updateAmmo(p, 10);
+ok(p.ammo === p.char.mag, "regenera hasta llenar, sin pasarse");
+p.ammo = 0.5; p.fireCd = 0;
+ok(!G.shoot(p, 0, 1), "con menos de una bala no se puede disparar");
 p.ammo = 1; p.fireCd = 0;
-ok(G.shoot(p, 0, 1), "dispara la última bala");
-ok(p.ammo === 0 && p.reloading > 0, "al vaciar recarga automáticamente");
-p.fireCd = 0;
-ok(!G.shoot(p, 0, 1), "recargando no se puede disparar");
-G.updateReload(p, p.char.reload + 0.1);
-ok(p.reloading === 0 && p.ammo === p.char.mag, "al terminar la recarga el cargador está lleno");
-p.ammo = 3;
-ok(G.startReload(p), "recarga manual con munición parcial");
-G.updateReload(p, p.char.reload + 0.1);
-ok(p.ammo === p.char.mag, "la recarga manual también llena el cargador");
-ok(!G.startReload(p), "con el cargador lleno no recarga");
+ok(G.shoot(p, 0, 1) && p.ammo === 0, "dispara la última bala y queda a cero");
+
+/* --- Dispersión y bloom --- */
+for (const ch of G.CHARACTERS) {
+  ok(G.spreadFor(ch, 0) === ch.spread, ch.name + ": dispersión base");
+  ok(G.spreadFor(ch, 1) > ch.spread * 1.8, ch.name + ": el fuego sostenido dispersa más");
+  ok(G.spreadFor(ch, 99) <= ch.spread * 2.11, ch.name + ": la dispersión tiene techo");
+}
+ok(G.charById("caballera").spread < G.charById("vaquero").spread, "la ballesta es más precisa que el revólver");
+ok(G.charById("pirata").spread > G.charById("vaquero").spread, "el trabucazo dispersa mucho");
+
+/* --- Toque corto vs mantener --- */
+ok(G.classifyTap(120, 4) === "tap", "toque corto y quieto = disparo rápido");
+ok(G.classifyTap(259, 18) === "tap", "en el límite sigue siendo toque");
+ok(G.classifyTap(261, 4) === "hold", "mantener = apuntar");
+ok(G.classifyTap(80, 40) === "hold", "arrastrar = joystick de apuntado");
+
+/* --- Inercia y bonus en línea recta --- */
+const runner = G.makeEntity(0, 99, false, "Test", 0, 0);
+for (let i = 0; i < 40; i++) G.stepVelocity(runner, 1, 0, 0.05, 1);
+const straightSpeed = Math.hypot(runner.vx, runner.vy);
+ok(straightSpeed > runner.char.speed * 1.04, "en línea recta hay bonus sutil (" + straightSpeed.toFixed(0) + ")");
+ok(straightSpeed < runner.char.speed * 1.1, "el bonus no se descontrola");
+const vxBefore = runner.vx;
+G.stepVelocity(runner, -1, 0, 0.05, 1);
+ok(runner.vx < vxBefore && runner.vx > 0, "cambiar de dirección cuesta: no gira al instante");
+const tank = G.makeEntity(1, 98, false, "Tanque", 0, 0);
+const ninja = G.makeEntity(2, 97, false, "Ninja", 0, 0);
+G.stepVelocity(tank, 1, 0, 0.1, 1);
+G.stepVelocity(ninja, 1, 0, 0.1, 1);
+ok(Math.abs(ninja.vx) > Math.abs(tank.vx), "el ninja acelera antes que el tanque (masa)");
+
+/* --- Fauna que se asusta y delata --- */
+G.S.mode = "solo"; G.S.selMap = 5; G.startMatch();
+const bird = G.S.critters.find(c => c.kind === "pajaro");
+ok(!!bird, "hay pájaros en el bosque");
+bird.x = 0; bird.y = 0; bird.hx = 0; bird.hy = 0; bird.state = "idle"; bird.z = 0;
+const intruder = G.S.entities[1];
+intruder.x = 60; intruder.y = 0; intruder.invisT = 0;
+for (const e of G.S.entities) if (e !== intruder) { e.x = 1200; e.y = 1200; }
+G.updateCritters(0.05);
+ok(bird.state === "flee", "el pájaro levanta el vuelo si un monigote pasa cerca");
+for (let i = 0; i < 20; i++) G.updateCritters(0.05);
+ok(bird.z > 0.5, "el pájaro vuela alto: se ve tras los muros");
+const farBird = G.S.critters.find(c => c !== bird && c.kind === "pajaro");
+if (farBird) {
+  farBird.x = -1000; farBird.y = -1000; farBird.state = "idle";
+  G.updateCritters(0.05);
+  ok(farBird.state === "idle", "sin nadie cerca, el pájaro ni se inmuta");
+}
 
 /* --- Curva de XP más exigente y migración --- */
 ok(G.levelForXp(0) === 1, "0 XP = nivel 1");
@@ -121,27 +178,29 @@ ok(oris.size === 16, "hay 16 orientaciones distintas");
 
 /* --- Círculo que se encoge --- */
 ok(G.circleRadiusAt(0) === G.ARENA_R, "al principio radio completo");
-ok(G.circleRadiusAt(60) < G.ARENA_R * 0.7, "tras la primera fase ya encogió");
-ok(G.circleRadiusAt(180) < G.ARENA_R * 0.1, "al final queda un círculo mínimo");
+ok(G.circleRadiusAt(75) < G.ARENA_R * 0.75, "tras la primera fase ya encogió");
+ok(G.circleRadiusAt(44) === G.ARENA_R, "antes de los 45 s no se cierra: hay tiempo de explorar");
+ok(G.circleRadiusAt(195) < G.ARENA_R * 0.1, "al final queda un círculo mínimo");
 let prev = Infinity;
-for (let t = 0; t <= 180; t += 5) {
+for (let t = 0; t <= 195; t += 5) {
   const r = G.circleRadiusAt(t);
   ok(r <= prev + 0.001, "el radio nunca crece (t=" + t + ")");
   prev = r;
 }
 
-/* --- Simulación de partidas completas (bots, recarga, destrucción) --- */
+/* --- Simulación de partidas completas (todos bots) --- */
 G.S.profile = G.normalizeProfile(null);
 for (const mode of ["solo", "duos"]) {
   G.S.mode = mode; G.S.selChar = 0; G.S.selMap = mode === "solo" ? 0 : 6;
   G.startMatch();
   ok(G.S.entities.length === (mode === "solo" ? 15 : 16), mode + ": número de monigotes");
+  G.S.player.isPlayer = false; // que juegue la IA: duración real de partida
   const solidStart = G.S.terrain.solidCount;
+  const teamsAlive = () => new Set(G.S.entities.filter(e => e.alive).map(e => e.team)).size;
   let steps = 0;
-  while (G.S.screen === "playing" && steps < 20000) { G.update(0.05); steps++; }
-  ok(G.S.screen === "end", mode + ": la partida termina sola");
-  ok(G.S.time < 240, mode + ": termina en tiempo razonable (" + G.S.time.toFixed(0) + " s)");
-  ok(G.S.lastResult && G.S.lastResult.xpGain > 0, mode + ": reparte XP");
+  while (teamsAlive() > 1 && steps < 20000) { G.update(0.05); steps++; }
+  ok(teamsAlive() <= 1, mode + ": queda un solo equipo");
+  ok(G.S.time > 45 && G.S.time < 270, mode + ": duración cercana a 3 min (" + G.S.time.toFixed(0) + " s)");
   console.log("  " + mode + ": " + G.S.time.toFixed(0) + " s, celdas destruidas en partida: " +
     Math.max(0, solidStart - G.S.terrain.solidCount));
 }

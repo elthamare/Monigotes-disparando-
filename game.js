@@ -1,98 +1,104 @@
 "use strict";
 /* ============================================================
-   MONIGOTES DISPARANDO — v1.1 web (solo/dúos contra bots)
-   Novedades v1.1: escenario destructible pixel a pixel (rejilla),
-   recarga por cargador, 8 monigotes y 8 arenas asociadas
-   (desbloqueo = nivel + ganar en su arena), power-ups de terreno
-   (crear muros / demoledor / perforante) y sprites con 16
-   orientaciones. Vanilla sin dependencias; GitHub Pages.
+   MONIGOTES DISPARANDO — v1.2 web (solo/dúos contra bots)
+   Novedades v1.2: arenas más grandes con masas continuas
+   destructibles y más frágiles, munición que se regenera al dejar
+   de disparar, dispersión, toque corto = disparo rápido, inercia
+   sutil, fauna que huye y delata posiciones, animación de andar
+   con peso en 16 orientaciones sin tubo-arma y salto gráfico
+   (halos, luz, partículas, viñeta). Vanilla; GitHub Pages.
    La lógica pura se exporta para tests en Node.
    ============================================================ */
 
 /* ---------- Constantes de partida ---------- */
-const ARENA_R = 900;
-const MATCH_SECONDS = 180;
+const ARENA_R = 1350; // v1.2: +50% de radio = 2,25x superficie
+const MATCH_SECONDS = 195;
 const PLAYER_R = 18;
-const VIEW_W = 980;
-const AUTO_FIRE_FACTOR = 0.65;
+const VIEW_W = 1140;
+const QUICK_FIRE_FACTOR = 0.9; // toque corto: un disparo asistido
+const TAP_MAX_MS = 260;
+const TAP_MAX_PX = 18;
+const MAP_SCALE = 1.45; // las formas v1.1 se escalan a la arena v1.2
 const CELL = 15;                       // tamaño de cada "píxel" destructible del mundo
-const GRID_N = Math.ceil((ARENA_R * 2) / CELL); // 120 x 120 celdas
+const GRID_N = Math.ceil((ARENA_R * 2) / CELL); // 180 x 180 celdas
 /* Curva de XP v1.1, mucho más exigente: desbloquear monigotes cuesta. */
 const XP_LEVELS = [0, 150, 400, 800, 1400, 2200, 3300, 4700, 6500, 8800];
 const XP_LEVELS_V1 = [0, 100, 250, 450, 700, 1000, 1400, 1900, 2500]; // para migrar perfiles
 const CIRCLE_PHASES = [
-  [35, 60, 0.68],
-  [85, 110, 0.42],
-  [130, 155, 0.20],
-  [165, 178, 0.07],
+  [45, 75, 0.72],
+  [100, 130, 0.45],
+  [145, 168, 0.22],
+  [172, 188, 0.08],
 ];
 
 /* ---------- Personajes ----------
    sprite: filas de píxeles, letra = color de paleta, '.' transparente.
-   mag = balas por cargador, reload = segundos de recarga,
-   wallDmg = daño al escenario por impacto. */
+   mag = balas por cargador; regenDelay = segundos sin disparar
+   antes de regenerar munición; regenRate = balas/segundo que
+   regenera; mass = inercia; weight = peso visual del paso;
+   spread = dispersión base (radianes); wallDmg = daño al terreno. */
 const CHARACTERS = [
   {
     id: "vaquero", name: "El Vaquero", weapon: "Revólver", unlockLevel: 1, arena: "desierto",
     desc: "Equilibrado en todo. El clásico del oeste.",
-    hp: 100, speed: 215, fireRate: 3.2, dmg: 13, bulletSpeed: 640, spread: 0.035, pellets: 1, range: 560,
-    mag: 6, reload: 1.1, wallDmg: 16, bulletColor: "#ffd23f",
+    hp: 100, speed: 190, fireRate: 3.2, dmg: 13, bulletSpeed: 660, spread: 0.055, pellets: 1, range: 560,
+    mag: 6, regenDelay: 0.65, regenRate: 2.2, mass: 1.0, weight: 1.0, wallDmg: 16, bulletColor: "#ffd23f",
     palette: { H: "#8a5a2b", S: "#f2c184", C: "#b33a3a", P: "#3a4a8a", B: "#4a2f18", G: "#d9d9d9" },
     sprite: ["...HHHHHH...","..HHHHHHHH..",".HHHHHHHHHH.","...SSSSSS...","...S.SS.S...","...SSSSSS...","..CCCCCCCC..",".SCCCCCCCCS.",".S.CCCCCC.G.","...PPPPPP...","...PP..PP...","...PP..PP...","..BBB..BBB.."],
   },
   {
     id: "robot", name: "Robo-Tanque", weapon: "Escopeta de chatarra", unlockLevel: 1, arena: "estacion",
     desc: "Lento y duro de pelar. De cerca, devastador… y demuele muros.",
-    hp: 165, speed: 165, fireRate: 1.15, dmg: 9, bulletSpeed: 560, spread: 0.16, pellets: 5, range: 380,
-    mag: 4, reload: 1.9, wallDmg: 9, bulletColor: "#ff9d5c",
+    hp: 165, speed: 148, fireRate: 1.15, dmg: 9, bulletSpeed: 580, spread: 0.17, pellets: 5, range: 380,
+    mag: 4, regenDelay: 0.8, regenRate: 1.1, mass: 1.7, weight: 1.8, wallDmg: 9, bulletColor: "#ff9d5c",
     palette: { M: "#9aa7b8", D: "#4c5a6e", E: "#57e6ff", R: "#ff5d5d", B: "#2e3745" },
     sprite: [".....RR.....",".....MM.....","..MMMMMMMM..","..MEE..EEM..","..MMMMMMMM..","...DDDDDD...",".MMMMMMMMMM.",".MDMDDDDMDM.",".M.MDDDDM.M.","...DDDDDD...","...DD..DD...","...DD..DD...","..BBB..BBB.."],
   },
   {
     id: "ninja", name: "Ninja Veloz", weapon: "Shurikens", unlockLevel: 3, arena: "templo",
     desc: "Rapidísimo y frágil. Entra, pincha y desaparece.",
-    hp: 75, speed: 285, fireRate: 5.2, dmg: 8, bulletSpeed: 720, spread: 0.05, pellets: 1, range: 500,
-    mag: 10, reload: 0.9, wallDmg: 7, bulletColor: "#c9f2ff",
+    hp: 75, speed: 252, fireRate: 5.2, dmg: 8, bulletSpeed: 740, spread: 0.075, pellets: 1, range: 500,
+    mag: 10, regenDelay: 0.5, regenRate: 4.0, mass: 0.65, weight: 0.55, wallDmg: 7, bulletColor: "#c9f2ff",
     palette: { N: "#23233a", S: "#f2c184", R: "#ff5d5d", W: "#e8e8f2" },
     sprite: ["...NNNNNN...","..NNNNNNNN.R","..NSSSSSSN..","..NS.NN.SN..","..NNNNNNNN..","...NNNNNN...","..NNNNNNNN..",".SNNRRRRNNS.",".S.NNNNNN...","...NN..NN...","...NN..NN...","..NN....NN..",".WWW....WWW."],
   },
   {
     id: "astronauta", name: "La Astronauta", weapon: "Rifle de plasma", unlockLevel: 4, arena: "luna",
     desc: "Disparo lento y potente. Un impacto se nota, también en el muro.",
-    hp: 110, speed: 195, fireRate: 1.5, dmg: 30, bulletSpeed: 820, spread: 0.012, pellets: 1, range: 680,
-    mag: 5, reload: 1.6, wallDmg: 34, bulletColor: "#8be9c9",
+    hp: 110, speed: 174, fireRate: 1.5, dmg: 30, bulletSpeed: 840, spread: 0.022, pellets: 1, range: 680,
+    mag: 5, regenDelay: 0.75, regenRate: 1.3, mass: 1.15, weight: 1.2, wallDmg: 34, bulletColor: "#8be9c9",
     palette: { W: "#eef1f6", V: "#2b6cb0", O: "#ff8c42", D: "#8a97a8" },
     sprite: ["...WWWWWW...","..WWVVVVWW..","..WVWWWWVW..","..WWVVVVWW..","...WWWWWW...","..WWOOOOWWW.",".WWWWWWWWWW.",".WW.WWWW.WW.","....WWWW....","...WW..WW...","...WW..WW...","...WW..WW...","..DDD..DDD.."],
   },
   {
     id: "pirata", name: "La Pirata", weapon: "Trabucazo", unlockLevel: 5, arena: "isla",
     desc: "Un trabucazo de metralla y a recargar tras un barril.",
-    hp: 120, speed: 200, fireRate: 0.95, dmg: 7, bulletSpeed: 600, spread: 0.22, pellets: 7, range: 420,
-    mag: 3, reload: 2.2, wallDmg: 8, bulletColor: "#ffe08a",
+    hp: 120, speed: 178, fireRate: 0.95, dmg: 7, bulletSpeed: 620, spread: 0.24, pellets: 7, range: 420,
+    mag: 3, regenDelay: 0.9, regenRate: 0.8, mass: 1.1, weight: 1.1, wallDmg: 8, bulletColor: "#ffe08a",
     palette: { K: "#2b2b3a", S: "#e8a878", R: "#c22f4e", W: "#f4ead5", G: "#ffd23f", B: "#4a2f18" },
     sprite: ["..KKKKKKKK..",".KKKKKKKKKK.","..KSSSSSSK..","..KS.KK.SKG.","...SSSSSS...","..RRRRRRRR..",".SRRWWWW RRS".replace(" ","R"),".S.RRRRRR...","...BBBBBB...","...KK..KK...","...KK..KK...","...KK..KK...","..BBB..BBB.."],
   },
   {
     id: "mago", name: "El Mago", weapon: "Orbe arcano", unlockLevel: 6, arena: "bosque",
     desc: "Orbes lentos que explotan: daño en área y boquetes en el muro.",
-    hp: 90, speed: 205, fireRate: 1.3, dmg: 22, bulletSpeed: 470, spread: 0.02, pellets: 1, range: 560,
-    mag: 4, reload: 1.8, wallDmg: 26, splash: 62, bulletSize: 9, bulletColor: "#c9b8ff",
+    hp: 90, speed: 182, fireRate: 1.3, dmg: 22, bulletSpeed: 500, spread: 0.04, pellets: 1, range: 560,
+    mag: 4, regenDelay: 0.8, regenRate: 1.0, mass: 0.85, weight: 0.8, wallDmg: 26, splash: 62, bulletSize: 9, bulletColor: "#c9b8ff",
     palette: { P: "#5b3a9e", S: "#f2c184", W: "#e8e8f2", G: "#ffd23f", D: "#3a2566" },
     sprite: [".....PP.....","....PPPP....","...PPPPPP...","..PPPPPPPP.G","...SSSSSS...","...S.SS.S...","...WWWWWW...","..PPPPPPPP..",".SPPGGGGPPS.",".S.PPPPPP...","...PPPPPP...","...PP..PP...","..DDD..DDD.."],
   },
   {
     id: "caballera", name: "La Caballera", weapon: "Ballesta pesada", unlockLevel: 7, arena: "castillo",
     desc: "Virotes que atraviesan monigotes y muros blandos.",
-    hp: 135, speed: 185, fireRate: 1.7, dmg: 24, bulletSpeed: 900, spread: 0.008, pellets: 1, range: 720,
-    mag: 4, reload: 2.0, wallDmg: 20, pierce: true, bulletColor: "#f4ead5",
+    hp: 135, speed: 166, fireRate: 1.7, dmg: 24, bulletSpeed: 920, spread: 0.016, pellets: 1, range: 720,
+    mag: 4, regenDelay: 0.7, regenRate: 1.2, mass: 1.35, weight: 1.45, wallDmg: 20, pierce: true, bulletColor: "#f4ead5",
     palette: { M: "#c7d0dd", D: "#6e7f9e", R: "#b33a3a", G: "#ffd23f", B: "#2e3745" },
     sprite: [".....RR.....","...MMMMMM...","..MMMMMMMM..","..MMDDDDMM..","..MMMMMMMM..","...MMMMMM...","..MMMMMMMM..",".MMMMGGMMMM.",".MM.MMMM.MM.","...DDDDDD...","...DD..DD...","...DD..DD...","..BBB..BBB.."],
   },
   {
     id: "cavernicola", name: "El Cavernícola", weapon: "Pedradas", unlockLevel: 8, arena: "cueva",
     desc: "Piedras enormes que aplastan y abren paso a golpes.",
-    hp: 150, speed: 190, fireRate: 1.1, dmg: 26, bulletSpeed: 520, spread: 0.06, pellets: 1, range: 480,
-    mag: 4, reload: 1.5, wallDmg: 40, splash: 48, bulletSize: 10, bulletColor: "#d9c9a8",
+    hp: 150, speed: 170, fireRate: 1.1, dmg: 26, bulletSpeed: 550, spread: 0.085, pellets: 1, range: 480,
+    mag: 4, regenDelay: 0.85, regenRate: 0.95, mass: 1.5, weight: 1.6, wallDmg: 40, splash: 48, bulletSize: 10, bulletColor: "#d9c9a8",
     palette: { H: "#3a2a1a", S: "#d99a68", L: "#8a5a2b", W: "#f4ead5" },
     sprite: ["...HHHHHH...","..HHHHHHHH..","..HSSSSSSH..","...S.SS.S...","...SSSSSS...","..HHHHHHHH..",".SLLLLLLLLS.",".S.LLLLLL...","....LLLL....","...SS..SS...","...SS..SS...","...SS..SS...","..SSS..SSS.."],
   },
@@ -106,7 +112,7 @@ const CHARACTERS = [
    deterministas por semilla. hardness = vida de cada celda. */
 const MAPS = [
   {
-    id: "desierto", name: "Cañón del Desierto", charId: "vaquero", seed: 11, hardness: 42,
+    id: "desierto", name: "Cañón del Desierto", charId: "vaquero", seed: 11, hardness: 16,
     desc: "Rocas y muros de adobe. Arena de El Vaquero.",
     groundA: "#d9a45c", groundB: "#cf9750", wall: "#9c5b33", wallTop: "#b87244", rock: "#8a6a4a", deco: "#b57f45",
     rects: [
@@ -121,7 +127,7 @@ const MAPS = [
     ],
   },
   {
-    id: "estacion", name: "Estación Orbital", charId: "robot", seed: 22, hardness: 58,
+    id: "estacion", name: "Estación Orbital", charId: "robot", seed: 22, hardness: 24,
     desc: "Mamparos de metal duro. Arena de Robo-Tanque.",
     groundA: "#3d4a63", groundB: "#36435a", wall: "#6e7f9e", wallTop: "#93a7c9", rock: "#55677f", deco: "#2e3a4f",
     rects: [
@@ -138,7 +144,7 @@ const MAPS = [
     ],
   },
   {
-    id: "templo", name: "Templo de Bambú", charId: "ninja", seed: 33, hardness: 34,
+    id: "templo", name: "Templo de Bambú", charId: "ninja", seed: 33, hardness: 12,
     desc: "Biombos y bambú frágil: todo se rompe. Arena del Ninja Veloz.",
     groundA: "#7a9e57", groundB: "#6f9250", wall: "#a8894f", wallTop: "#c9a85f", rock: "#4a7a3a", deco: "#5c8445",
     rects: [
@@ -155,7 +161,7 @@ const MAPS = [
     ],
   },
   {
-    id: "luna", name: "Base Lunar", charId: "astronauta", seed: 44, hardness: 48,
+    id: "luna", name: "Base Lunar", charId: "astronauta", seed: 44, hardness: 19,
     desc: "Cráters y módulos lunares. Arena de La Astronauta.",
     groundA: "#8a8f9e", groundB: "#7d8291", wall: "#c7d0dd", wallTop: "#eef1f6", rock: "#5f6575", deco: "#6e7484",
     rects: [
@@ -171,7 +177,7 @@ const MAPS = [
     ],
   },
   {
-    id: "isla", name: "Isla del Tesoro", charId: "pirata", seed: 55, hardness: 38,
+    id: "isla", name: "Isla del Tesoro", charId: "pirata", seed: 55, hardness: 15,
     desc: "Palmeras, barriles y la popa de un galeón. Arena de La Pirata.",
     groundA: "#e3c98a", groundB: "#dabd7c", wall: "#7a5230", wallTop: "#9c6b3f", rock: "#3f8a5c", deco: "#c9a85f",
     rects: [
@@ -187,7 +193,7 @@ const MAPS = [
     ],
   },
   {
-    id: "bosque", name: "Bosque Encantado", charId: "mago", seed: 66, hardness: 40,
+    id: "bosque", name: "Bosque Encantado", charId: "mago", seed: 66, hardness: 16,
     desc: "Árboles y setos mágicos. Arena de El Mago.",
     groundA: "#3f7a3a", groundB: "#386e34", wall: "#6b4a2a", wallTop: "#8a6238", rock: "#2e5c2a", deco: "#2f612c",
     rects: [
@@ -204,7 +210,7 @@ const MAPS = [
     ],
   },
   {
-    id: "castillo", name: "Castillo del Reino", charId: "caballera", seed: 77, hardness: 64,
+    id: "castillo", name: "Castillo del Reino", charId: "caballera", seed: 77, hardness: 26,
     desc: "Murallas de piedra dura y torres. Arena de La Caballera.",
     groundA: "#7d7466", groundB: "#716857", wall: "#9aa0ab", wallTop: "#c2c9d4", rock: "#6e7484", deco: "#5f5748",
     rects: [
@@ -221,7 +227,7 @@ const MAPS = [
     ],
   },
   {
-    id: "cueva", name: "Cueva Volcánica", charId: "cavernicola", seed: 88, hardness: 52,
+    id: "cueva", name: "Cueva Volcánica", charId: "cavernicola", seed: 88, hardness: 21,
     desc: "Roca volcánica y columnas de basalto. Arena de El Cavernícola.",
     groundA: "#4a3a36", groundB: "#423330", wall: "#6e4a3a", wallTop: "#96604a", rock: "#33261f", deco: "#ff7a3a",
     rects: [
@@ -312,18 +318,43 @@ function seededRng(seed) {
     return s / 4294967296;
   };
 }
-/* Obstáculos extra deterministas: más cobertura en cada arena. */
+/* Obstáculos extra deterministas v1.2: masas grandes y continuas
+   (muros largos en L, arcos de rocas) donde abrir un paso a disparos
+   crea atajos y troneras útiles, no bloquecitos sueltos. */
 function extraObstacles(map) {
   if (!map.seed) return { rects: [], circles: [] };
   const rnd = seededRng(map.seed * 7919);
   const rects = [], circles = [];
-  for (let i = 0; i < 22; i++) {
-    const a = rnd() * Math.PI * 2;
-    const d = 240 + rnd() * 560;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + rnd() * 0.35;
+    const d = 330 + rnd() * 760;
     const x = Math.cos(a) * d, y = Math.sin(a) * d;
-    if (rnd() < 0.5) circles.push({ x, y, r: 26 + rnd() * 26 });
-    else if (rnd() < 0.5) rects.push({ x: x - 60 - rnd() * 50, y: y - 16, w: 120 + rnd() * 100, h: 32 });
-    else rects.push({ x: x - 16, y: y - 60 - rnd() * 50, w: 32, h: 120 + rnd() * 100 });
+    const kind = rnd();
+    if (kind < 0.42) {
+      /* Muro largo grueso, a veces en L. */
+      const len = 320 + rnd() * 300, th = 38 + rnd() * 20;
+      if (rnd() < 0.5) rects.push({ x: x - len / 2, y: y - th / 2, w: len, h: th });
+      else rects.push({ x: x - th / 2, y: y - len / 2, w: th, h: len });
+      if (rnd() < 0.55) {
+        const len2 = 180 + rnd() * 180;
+        rects.push({ x: x - th / 2, y: y - th / 2, w: th, h: len2 });
+      }
+    } else if (kind < 0.75) {
+      /* Arco/cadena continua de rocas o árboles. */
+      const dir = rnd() * Math.PI * 2, n = 5 + Math.floor(rnd() * 4);
+      for (let j = 0; j < n; j++) {
+        const t = (j - (n - 1) / 2) * 62;
+        const bend = Math.sin(j / (n - 1) * Math.PI) * 55;
+        circles.push({
+          x: x + Math.cos(dir) * t - Math.sin(dir) * bend,
+          y: y + Math.sin(dir) * t + Math.cos(dir) * bend,
+          r: 42 + rnd() * 22,
+        });
+      }
+    } else {
+      circles.push({ x, y, r: 62 + rnd() * 38 });
+      circles.push({ x: x + 70, y: y + 30, r: 44 + rnd() * 20 });
+    }
   }
   return { rects, circles };
 }
@@ -338,8 +369,11 @@ function buildTerrain(map) {
     canvas: null, ctx: null, img: null, solidCount: 0,
   };
   const extra = extraObstacles(map);
-  const rects = map.rects.concat(extra.rects);
-  const circles = map.circles.concat(extra.circles);
+  const sc = map.seed ? MAP_SCALE : 1;
+  const baseRects = map.rects.map(r => ({ x: r.x * sc, y: r.y * sc, w: r.w * 1.18, h: r.h * 1.18 }));
+  const baseCircles = map.circles.map(c => ({ x: c.x * sc, y: c.y * sc, r: c.r * 1.25 }));
+  const rects = baseRects.concat(extra.rects);
+  const circles = baseCircles.concat(extra.circles);
   const hardness = map.hardness || 42;
   for (let gy = 0; gy < GRID_N; gy++) {
     for (let gx = 0; gx < GRID_N; gx++) {
@@ -380,26 +414,33 @@ function paintCell(terrain, gx, gy) {
   if (!terrain.type[idx] || terrain.hp[idx] <= 0) { d[o + 3] = 0; return; }
   const map = terrain.map;
   let hex = terrain.type[idx] === 2 ? map.rock : terrain.type[idx] === 3 ? "#c98a5a" : map.wall;
-  /* Borde superior iluminado si la celda de encima está vacía. */
-  const above = gy > 0 ? terrain.type[cellIndex(gx, gy - 1)] : 0;
-  if (!above && terrain.type[idx] !== 3) hex = map.wallTop;
+  const empty = (x, y) => x < 0 || y < 0 || x >= GRID_N || y >= GRID_N || !terrain.type[cellIndex(x, y)];
+  const edgeTop = empty(gx, gy - 1), edgeBot = empty(gx, gy + 1);
+  const edgeSide = empty(gx - 1, gy) || empty(gx + 1, gy);
+  if (edgeTop && terrain.type[idx] !== 3) hex = map.wallTop;
   let [r, g, b] = hexRgb(hex);
-  /* Grietas: oscurecer según daño acumulado. */
   const frac = terrain.hp[idx] / Math.max(1, terrain.max[idx]);
-  const shade = 0.55 + 0.45 * frac;
-  /* Variación pixel retro determinista por celda. */
-  const noise = 0.92 + ((gx * 31 + gy * 17) % 5) * 0.04;
-  d[o] = Math.min(255, r * shade * noise);
-  d[o + 1] = Math.min(255, g * shade * noise);
-  d[o + 2] = Math.min(255, b * shade * noise);
+  /* Silueta: borde inferior/lateral muy oscuro, interior texturado.
+     Así lo sólido se distingue del suelo de un vistazo. */
+  let shade = edgeBot ? 0.38 : edgeSide ? 0.58 : edgeTop ? 1.18 : 0.95;
+  shade *= 0.62 + 0.38 * frac; // grietas al perder vida
+  const hash = (gx * 374761393 + gy * 668265263) >>> 0;
+  const noise = 0.86 + ((hash >> 8) % 7) * 0.045;
+  const speckle = (hash % 11 === 0) ? 1.22 : (hash % 13 === 0 ? 0.72 : 1);
+  d[o] = Math.min(255, r * shade * noise * speckle);
+  d[o + 1] = Math.min(255, g * shade * noise * speckle);
+  d[o + 2] = Math.min(255, b * shade * noise * speckle);
   d[o + 3] = 255;
 }
 function refreshCell(terrain, gx, gy) {
   if (!terrain.ctx) return;
-  paintCell(terrain, gx, gy);
-  /* Repintar también la de abajo: su borde iluminado puede cambiar. */
-  if (gy + 1 < GRID_N) paintCell(terrain, gx, gy + 1);
-  terrain.ctx.putImageData(terrain.img, 0, 0, gx, gy, 1, Math.min(2, GRID_N - gy));
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const nx = gx + dx, ny = gy + dy;
+    if (nx >= 0 && ny >= 0 && nx < GRID_N && ny < GRID_N) paintCell(terrain, nx, ny);
+  }
+  const x0 = Math.max(0, gx - 1), y0 = Math.max(0, gy - 1);
+  terrain.ctx.putImageData(terrain.img, 0, 0, x0, y0,
+    Math.min(3, GRID_N - x0), Math.min(3, GRID_N - y0));
 }
 function solidCell(terrain, gx, gy) {
   if (gx < 0 || gy < 0 || gx >= GRID_N || gy >= GRID_N) return false;
@@ -456,7 +497,7 @@ function createWallAt(terrain, x, y, entities) {
       }
       if (blocked) continue;
       terrain.type[idx] = 3;
-      terrain.hp[idx] = 46; terrain.max[idx] = 46;
+      terrain.hp[idx] = 18; terrain.max[idx] = 18;
       terrain.solidCount++;
       refreshCell(terrain, cx, cy);
       created++;
@@ -531,13 +572,15 @@ const S = {
   profile: null,
   selChar: 0, selMap: 0, mode: "solo",
   map: null, terrain: null, entities: [], bullets: [], powerups: [], particles: [], flashes: [],
+  critters: [], flora: [], pickupFx: [], screenFlash: null, ambientT: 0,
   player: null, time: 0, circleR: ARENA_R, powerTimer: 0, endTimer: -1, xpAwarded: false,
   camX: 0, camY: 0, shake: 0, lastResult: null,
 };
 const input = {
-  moveX: 0, moveY: 0, aimX: 0, aimY: 0, firing: false, auto: false, reload: false,
+  moveX: 0, moveY: 0, aimX: 0, aimY: 0, firing: false,
   keys: {}, mouseX: 0, mouseY: 0, mouseDown: false,
-  joyMove: null, joyAim: null,
+  joyMove: null, joyAim: null, pendingAim: null, quickShot: false,
+  mouseDownT: 0, mouseStartX: 0, mouseStartY: 0, mouseMoved: 0,
 };
 function rand(a, b) { return a + Math.random() * (b - a); }
 function choice(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
@@ -547,10 +590,10 @@ function makeEntity(charIdx, team, isPlayer, name, x, y) {
   return {
     char: c, charIdx, team, isPlayer, name, x, y, vx: 0, vy: 0, r: PLAYER_R,
     hp: c.hp, maxHp: c.hp, angle: rand(0, Math.PI * 2), fireCd: rand(0.2, 0.8),
-    ammo: c.mag, reloading: 0,
+    ammo: c.mag, sinceShot: 9, bloom: 0, straightT: 0, stepPhase: rand(0, 9),
     alive: true, kills: 0, speedT: 0, shieldT: 0, invisT: 0, hurtT: 0, walkT: rand(0, 9),
     buildT: 0, demoT: 0, pierceT: 0, muzzleT: 0,
-    ai: { tx: x, ty: y, retarget: 0, strafeDir: 1, strafeT: 0, react: rand(0.25, 0.6),
+    ai: { tx: x, ty: y, retarget: 0, strafeDir: 1, strafeT: 0, react: rand(0.45, 0.85),
           seenX: null, seenY: null, seenT: 0, unstuckT: 0, unstuckDir: 1, lastX: x, lastY: y },
   };
 }
@@ -576,13 +619,14 @@ function startMatch() {
   S.map = MAPS[S.selMap];
   S.terrain = buildTerrain(S.map);
   S.entities = []; S.bullets = []; S.powerups = []; S.particles = []; S.flashes = [];
+  S.critters = []; S.flora = []; S.pickupFx = []; S.screenFlash = null; S.ambientT = 0;
   S.time = 0; S.circleR = ARENA_R; S.powerTimer = 0; S.endTimer = -1; S.xpAwarded = false;
 
   const total = S.mode === "duos" ? 16 : 15;
   const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   for (let i = 0; i < total; i++) {
     const a = (i / total) * Math.PI * 2 + rand(-0.08, 0.08);
-    const d = ARENA_R * rand(0.62, 0.8);
+    const d = ARENA_R * rand(0.66, 0.84);
     let x = Math.cos(a) * d, y = Math.sin(a) * d;
     if (insideWall(x, y, PLAYER_R + 6)) { const p = freePoint(ARENA_R * 0.8); x = p.x; y = p.y; }
     const team = S.mode === "duos" ? Math.floor(i / 2) : i;
@@ -593,7 +637,8 @@ function startMatch() {
     S.entities.push(e);
     if (isPlayer) S.player = e;
   }
-  for (let i = 0; i < 9; i++) spawnPowerup();
+  for (let i = 0; i < 14; i++) spawnPowerup();
+  spawnAmbient();
   S.camX = S.player.x; S.camY = S.player.y;
   S.screen = "playing";
 }
@@ -601,6 +646,70 @@ function spawnPowerup() {
   const types = Object.keys(POWERUPS);
   const p = freePoint(Math.max(120, S.circleR * 0.92));
   S.powerups.push({ type: choice(types), x: p.x, y: p.y, bob: rand(0, 9) });
+}
+
+/* ---------- Ambiente: flora y fauna que se asusta ----------
+   Los animales huyen de cualquier monigote cercano; los pájaros
+   levantan el vuelo y se ven por encima de los muros, así que dan
+   pistas de por dónde pasa alguien sin verlo. Los bots NO usan
+   esta información: solo la ve el jugador humano. */
+const CRITTER_KINDS = {
+  desierto: ["pajaro", "lagarto"], estacion: ["pajaro"], templo: ["pajaro", "rana"],
+  luna: ["pajaro"], isla: ["pajaro", "cangrejo"], bosque: ["pajaro", "conejo"],
+  castillo: ["pajaro", "raton"], cueva: ["murcielago", "lagarto"],
+};
+function spawnAmbient() {
+  const kinds = CRITTER_KINDS[S.map.id] || ["pajaro"];
+  for (let i = 0; i < 16; i++) {
+    const p = freePoint(ARENA_R * 0.9);
+    S.critters.push({
+      kind: kinds[i % kinds.length], x: p.x, y: p.y, hx: p.x, hy: p.y,
+      vx: 0, vy: 0, state: "idle", t: rand(0, 4), z: 0, seed: rand(0, 9),
+    });
+  }
+  const rnd = seededRng((S.map.seed || 7) * 31337);
+  for (let i = 0; i < 130; i++) {
+    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * ARENA_R * 0.97;
+    S.flora.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, seed: rnd() * 9, big: rnd() < 0.22 });
+  }
+}
+function critterFleeRadius(kind) { return kind === "pajaro" || kind === "murcielago" ? 185 : 140; }
+function updateCritters(dt) {
+  for (const c of S.critters) {
+    c.t -= dt;
+    let threat = null, best = 1e12;
+    for (const e of S.entities) {
+      if (!e.alive || e.invisT > 0) continue;
+      const d2 = dist2(c.x, c.y, e.x, e.y);
+      if (d2 < best) { best = d2; threat = e; }
+    }
+    const fleeR = critterFleeRadius(c.kind);
+    const flying = c.kind === "pajaro" || c.kind === "murcielago";
+    if (threat && best < fleeR * fleeR && c.state !== "flee") {
+      c.state = "flee"; c.t = flying ? rand(1.6, 2.6) : rand(0.9, 1.6);
+      const ang = Math.atan2(c.y - threat.y, c.x - threat.x) + rand(-0.5, 0.5);
+      const sp = flying ? rand(330, 430) : rand(230, 300);
+      c.vx = Math.cos(ang) * sp; c.vy = Math.sin(ang) * sp;
+      if (flying) burst(c.x, c.y, "#f4ead5", 3, 70);
+    }
+    if (c.state === "flee") {
+      c.x += c.vx * dt; c.y += c.vy * dt;
+      c.z = flying ? Math.min(1, c.z + dt * 2.2) : 0;
+      const d = Math.hypot(c.x, c.y);
+      if (d > ARENA_R - 40) { c.x *= (ARENA_R - 40) / d; c.y *= (ARENA_R - 40) / d; }
+      if (c.t <= 0) { c.state = "return"; c.hx = c.x; c.hy = c.y; }
+    } else if (c.state === "return") {
+      c.z = Math.max(0, c.z - dt * 1.6);
+      if (c.z <= 0) { c.state = "idle"; c.t = rand(2, 6); }
+    } else {
+      c.z = Math.max(0, c.z - dt * 2);
+      if (c.t <= 0) { // saltitos / picoteos ocasionales, sin molestar
+        c.t = rand(2.5, 7);
+        const p = { x: c.hx + rand(-90, 90), y: c.hy + rand(-90, 90) };
+        if (!insideWall(p.x, p.y, 8)) { c.x = p.x; c.y = p.y; }
+      }
+    }
+  }
 }
 function applyPowerup(e, type) {
   if (type === "velocidad") e.speedT = 6;
@@ -610,7 +719,11 @@ function applyPowerup(e, type) {
   else if (type === "muro") e.buildT = 9;
   else if (type === "demoledor") e.demoT = 9;
   else if (type === "perforante") e.pierceT = 9;
-  burst(e.x, e.y, POWERUPS[type].color, 10);
+  burst(e.x, e.y, POWERUPS[type].color, 16, 240);
+  S.pickupFx.push({ x: e.x, y: e.y, color: POWERUPS[type].color,
+    icon: POWERUPS[type].icon, label: POWERUPS[type].label, life: 0.9, isPlayer: !!e.isPlayer });
+  if (e.isPlayer) S.screenFlash = { color: POWERUPS[type].color, life: 0.35,
+    icon: POWERUPS[type].icon, label: POWERUPS[type].label };
 }
 function burst(x, y, color, n, speed) {
   for (let i = 0; i < n; i++) {
@@ -631,31 +744,75 @@ function visibleEnemies(e, maxDist) {
   }
   return out.sort((a, b) => a.d - b.d);
 }
-function startReload(e) {
-  if (e.reloading > 0 || e.ammo >= e.char.mag || !e.alive) return false;
-  e.reloading = e.char.reload;
-  return true;
-}
-function updateReload(e, dt) {
-  if (e.reloading > 0) {
-    e.reloading -= dt;
-    if (e.reloading <= 0) { e.reloading = 0; e.ammo = e.char.mag; }
+/* Munición regenerativa (v1.2, sin botón de recarga): disparar gasta
+   1 bala; si dejas de disparar regenDelay segundos, la munición se
+   regenera a regenRate balas/s hasta llenar el cargador.
+   Equilibrio: el DPS sostenido óptimo (vaciar, esperar y rellenar)
+   queda en el 28-50 % del DPS de ráfaga según el arma, así que hay
+   ventanas reales de vulnerabilidad si te pasas disparando. */
+function updateAmmo(e, dt) {
+  e.sinceShot += dt;
+  e.bloom = Math.max(0, e.bloom - dt * 1.6);
+  if (e.sinceShot >= e.char.regenDelay && e.ammo < e.char.mag) {
+    e.ammo = Math.min(e.char.mag, e.ammo + e.char.regenRate * dt);
   }
+}
+function burstDps(c) { return c.dmg * c.pellets * c.fireRate; }
+function sustainedDps(c) {
+  const cycle = c.mag / c.fireRate + c.regenDelay + (c.mag - 1) / c.regenRate;
+  return c.dmg * c.pellets * c.mag / cycle;
+}
+/* Dispersión: base por arma y crece con el fuego sostenido (bloom);
+   disparar pausado es más certero. Devuelve semiancho en radianes. */
+function spreadFor(c, bloom) {
+  return c.spread * (1 + Math.min(1.1, bloom || 0));
+}
+/* Toque corto vs mantener: lógica pura para tests. */
+function classifyTap(durationMs, distPx) {
+  if (distPx > TAP_MAX_PX) return "hold";       // arrastrar = apuntar
+  return durationMs <= TAP_MAX_MS ? "tap" : "hold";
+}
+/* Inercia sutil: velocidad con aceleración limitada por masa y
+   pequeño bonus (+8 % máx.) si mantienes la línea recta. */
+function stepVelocity(e, mx, my, dt, speedMul) {
+  const c = e.char;
+  const want = Math.hypot(mx, my);
+  const cur = Math.hypot(e.vx, e.vy);
+  let bonus = 1;
+  if (want > 0.1 && cur > c.speed * 0.55) {
+    const dot = (e.vx * mx + e.vy * my) / (cur * want);
+    if (dot > 0.93) e.straightT = Math.min(1.6, e.straightT + dt);
+    else e.straightT = Math.max(0, e.straightT - dt * 3);
+  } else {
+    e.straightT = Math.max(0, e.straightT - dt * 2);
+  }
+  bonus = 1 + 0.08 * Math.min(1, e.straightT / 1.6);
+  const top = c.speed * (speedMul || 1) * bonus;
+  const tx = want > 0 ? mx / Math.max(1, want) * top * Math.min(1, want) : 0;
+  const ty = want > 0 ? my / Math.max(1, want) * top * Math.min(1, want) : 0;
+  const accel = 1500 / c.mass;
+  const dvx = tx - e.vx, dvy = ty - e.vy;
+  const dv = Math.hypot(dvx, dvy), maxDv = accel * dt;
+  if (dv <= maxDv) { e.vx = tx; e.vy = ty; }
+  else { e.vx += dvx / dv * maxDv; e.vy += dvy / dv * maxDv; }
+  return bonus;
 }
 function shoot(e, angle, rateFactor) {
   const c = e.char;
-  if (!e.alive || e.fireCd > 0 || e.reloading > 0) return false;
-  if (e.ammo <= 0) { startReload(e); return false; }
-  e.ammo--;
+  if (!e.alive || e.fireCd > 0) return false;
+  if (e.ammo < 1) return false; // a esperar a que regenere
+  e.ammo -= 1;
+  e.sinceShot = 0;
   e.fireCd = 1 / (c.fireRate * (rateFactor || 1));
   e.angle = angle;
   e.invisT = 0;
-  e.muzzleT = 0.06;
-  if (e.ammo <= 0) startReload(e); // recarga automática al vaciar
+  e.muzzleT = 0.07;
+  const effSpread = spreadFor(c, e.bloom);
+  e.bloom = Math.min(1.1, e.bloom + 0.16);
   for (let i = 0; i < c.pellets; i++) {
-    const a = angle + rand(-c.spread, c.spread) + (c.pellets > 1 ? (i - (c.pellets - 1) / 2) * 0.07 : 0);
+    const a = angle + rand(-effSpread, effSpread) + (c.pellets > 1 ? (i - (c.pellets - 1) / 2) * 0.07 : 0);
     S.bullets.push({
-      x: e.x + Math.cos(angle) * (e.r + 8), y: e.y + Math.sin(angle) * (e.r + 8),
+      x: e.x + Math.cos(angle) * (e.r + 4), y: e.y + Math.sin(angle) * (e.r + 4),
       vx: Math.cos(a) * c.bulletSpeed, vy: Math.sin(a) * c.bulletSpeed,
       dmg: c.dmg, wallDmg: c.wallDmg * (e.demoT > 0 ? 4 : 1),
       splash: c.splash || (e.demoT > 0 ? 46 : 0),
@@ -699,10 +856,8 @@ function explode(b, x, y) {
 function botThink(e, dt) {
   const ai = e.ai;
   ai.retarget -= dt; ai.strafeT -= dt; ai.seenT -= dt; ai.unstuckT -= dt;
-  /* Recarga anticipada si no hay nadie a la vista y queda poca munición. */
-  const seen = visibleEnemies(e, 620);
+  const seen = visibleEnemies(e, 720);
   const target = seen.length ? seen[0] : null;
-  if (!target && e.ammo <= Math.ceil(e.char.mag / 3)) startReload(e);
   if (target) { ai.seenX = target.e.x; ai.seenY = target.e.y; ai.seenT = 3; }
 
   let mx = 0, my = 0;
@@ -716,19 +871,19 @@ function botThink(e, dt) {
     const ideal = e.char.range * 0.55;
     if (ai.strafeT <= 0) { ai.strafeDir = Math.random() < 0.5 ? -1 : 1; ai.strafeT = rand(0.6, 1.6); }
     let radial = target.d > ideal + 40 ? 1 : target.d < ideal - 70 ? -0.8 : 0;
-    /* Recargando: retrocede y se cubre en vez de quedarse vendido. */
-    if (e.reloading > 0) radial = -1;
+    /* Sin munición: retrocede y se cubre mientras regenera. */
+    if (e.ammo < 1) radial = -1;
     mx = Math.cos(ang) * radial + Math.cos(ang + Math.PI / 2) * ai.strafeDir * 0.75;
     my = Math.sin(ang) * radial + Math.sin(ang + Math.PI / 2) * ai.strafeDir * 0.75;
     if (inDanger) { mx += -e.x / (distCenter || 1); my += -e.y / (distCenter || 1); }
     ai.react -= dt;
-    if (ai.react <= 0 && target.d < e.char.range && e.reloading <= 0) {
+    if (ai.react <= 0 && target.d < e.char.range && e.ammo >= 1) {
       const lead = 0.35;
       const aim = Math.atan2(t.y + t.vy * lead - e.y, t.x + t.vx * lead - e.x) + rand(-0.09, 0.09);
-      shoot(e, aim, 0.85);
+      shoot(e, aim, 0.78);
     }
   } else {
-    ai.react = rand(0.3, 0.65);
+    ai.react = rand(0.45, 0.85);
     let goal = null;
     if (inDanger) goal = { x: e.x * 0.35, y: e.y * 0.35 };
     else if (e.hp < e.maxHp * 0.45) {
@@ -739,7 +894,7 @@ function botThink(e, dt) {
     if (!goal && ai.seenT > 0 && ai.seenX !== null) goal = { x: ai.seenX, y: ai.seenY };
     if (!goal) {
       const near = S.powerups
-        .filter(p => dist2(e.x, e.y, p.x, p.y) < 420 * 420)
+        .filter(p => dist2(e.x, e.y, p.x, p.y) < 560 * 560)
         .sort((a, b) => dist2(e.x, e.y, a.x, a.y) - dist2(e.x, e.y, b.x, b.y))[0];
       if (near && Math.random() < 0.7) goal = near;
     }
@@ -770,10 +925,13 @@ function botThink(e, dt) {
 
 /* ---------- Movimiento y colisión con la rejilla ---------- */
 function moveEntity(e, mx, my, dt) {
-  const speed = e.char.speed * (e.speedT > 0 ? 1.45 : 1);
-  e.vx = mx * speed; e.vy = my * speed;
+  stepVelocity(e, mx, my, dt, e.speedT > 0 ? 1.45 : 1);
   e.x += e.vx * dt; e.y += e.vy * dt;
-  if (mx || my) e.walkT += dt * 9;
+  const spd = Math.hypot(e.vx, e.vy);
+  if (spd > 12) {
+    e.walkT += dt * (4 + spd / 26) / Math.sqrt(e.char.weight);
+    e.stepPhase += dt * spd / 34 / Math.sqrt(e.char.weight);
+  }
   const d = Math.hypot(e.x, e.y);
   if (d > ARENA_R - e.r) { e.x *= (ARENA_R - e.r) / d; e.y *= (ARENA_R - e.r) / d; }
   /* Empuje fuera de las celdas sólidas cercanas (huecos = paso libre). */
@@ -814,12 +972,12 @@ function spectateTarget() {
 function update(dt) {
   S.time += dt;
   S.circleR = circleRadiusAt(S.time);
-  const zoneDps = 5 + S.time / 18;
+  const zoneDps = 5 + S.time / 20;
 
   for (const e of S.entities) {
     if (!e.alive) continue;
     e.fireCd -= dt;
-    updateReload(e, dt);
+    updateAmmo(e, dt);
     e.speedT = Math.max(0, e.speedT - dt);
     e.shieldT = Math.max(0, e.shieldT - dt);
     e.invisT = Math.max(0, e.invisT - dt);
@@ -838,12 +996,12 @@ function update(dt) {
       const len = Math.hypot(mx, my);
       if (len > 1) { mx /= len; my /= len; }
       moveEntity(e, mx, my, dt);
-      if (input.reload) { startReload(e); input.reload = false; }
-      if (input.firing) {
-        shoot(e, Math.atan2(input.aimY, input.aimX), 1);
-      } else if (input.auto) {
+      if (input.quickShot) {
+        input.quickShot = false;
         const near = visibleEnemies(e, e.char.range)[0];
-        if (near) shoot(e, Math.atan2(near.e.y - e.y, near.e.x - e.x), AUTO_FIRE_FACTOR);
+        if (near) shoot(e, Math.atan2(near.e.y - e.y, near.e.x - e.x), QUICK_FIRE_FACTOR);
+      } else if (input.firing) {
+        shoot(e, Math.atan2(input.aimY, input.aimX), 1);
       } else if (mx || my) {
         e.angle = Math.atan2(my, mx);
       }
@@ -915,7 +1073,7 @@ function update(dt) {
   S.powerTimer -= dt;
   if (S.powerTimer <= 0) {
     S.powerTimer = 4;
-    if (S.powerups.length < 8) spawnPowerup();
+    if (S.powerups.length < 12) spawnPowerup();
   }
   for (const p of S.powerups) p.bob += dt * 3;
   for (let i = S.particles.length - 1; i >= 0; i--) {
@@ -928,6 +1086,15 @@ function update(dt) {
     if (S.flashes[i].life <= 0) S.flashes.splice(i, 1);
   }
 
+  updateCritters(dt);
+  for (let i = S.pickupFx.length - 1; i >= 0; i--) {
+    S.pickupFx[i].life -= dt;
+    if (S.pickupFx[i].life <= 0) S.pickupFx.splice(i, 1);
+  }
+  if (S.screenFlash) {
+    S.screenFlash.life -= dt;
+    if (S.screenFlash.life <= 0) S.screenFlash = null;
+  }
   const focus = spectateTarget();
   S.camX += (focus.x - S.camX) * Math.min(1, dt * 6);
   S.camY += (focus.y - S.camY) * Math.min(1, dt * 6);
@@ -1008,32 +1175,53 @@ function drawMonigote(c, e, sx, sy, scale) {
   const dirX = Math.cos(ori * Math.PI / 8);
   const dirY = Math.sin(ori * Math.PI / 8);
   const flip = dirX < -0.01;
-  const back = dirY < -0.55;          // de espaldas: mirando hacia arriba
-  const side = Math.abs(dirX) > 0.82; // de perfil
-  const bob = (e.vx || e.vy) ? Math.abs(Math.sin(e.walkT)) * 3 : 0;
-  const px = 3.1 * scale;
-  const baseY = sy + 16 * scale - bob * scale;
+  const back = dirY < -0.55;
+  const side = Math.abs(dirX) > 0.82;
+  const spd = Math.hypot(e.vx, e.vy);
+  const moving = spd > 14;
+  const w = e.char.weight;
+  /* Andar con peso: rebote y balanceo según la masa visual; el tanque
+     pisa lento y hunde, el ninja flota ligero. */
+  const phase = e.stepPhase * Math.PI;
+  const bounce = moving ? Math.abs(Math.sin(phase)) * (5.2 / Math.sqrt(w)) : Math.sin(e.walkT * 1.4) * 0.7;
+  const sway = moving ? Math.sin(phase) * 0.055 * Math.sqrt(w) : 0;
+  const squash = moving ? 1 - Math.abs(Math.cos(phase)) * 0.045 * w : 1;
+  const px = 3.25 * scale;
+  const baseY = sy + 17 * scale - bounce * scale;
   const alpha = e.invisT > 0 ? 0.35 : 1;
-  /* Sombra suave. */
-  c.fillStyle = "rgba(0,0,0,0.32)";
-  c.beginPath(); c.ellipse(sx, sy + 5 * scale, 18 * scale, 6.5 * scale, 0, 0, Math.PI * 2); c.fill();
-  /* Pies alternos al caminar, desplazados según orientación. */
-  if (e.vx || e.vy) {
-    const step = Math.sin(e.walkT) * 5 * scale;
-    c.fillStyle = "rgba(0,0,0,0.45)";
-    c.fillRect(sx - 12 * scale + step * dirX, sy + 3 * scale + step * dirY * 0.4, 8 * scale, 4 * scale);
-    c.fillRect(sx + 5 * scale - step * dirX, sy + 3 * scale - step * dirY * 0.4, 8 * scale, 4 * scale);
+  /* Sombra suave que se encoge al rebotar. */
+  c.fillStyle = "rgba(10,6,20,0.38)";
+  c.beginPath();
+  c.ellipse(sx, sy + 6 * scale, (19 - bounce * 0.7) * scale, 6.5 * scale, 0, 0, Math.PI * 2);
+  c.fill();
+  /* Pies grandes alternos en la dirección de marcha. */
+  if (moving) {
+    const mvx = e.vx / spd, mvy = e.vy / spd;
+    const step = Math.sin(phase) * 9 * scale;
+    const footCol = e.char.palette.B || e.char.palette.D || "#2e2440";
+    for (const sgn of [1, -1]) {
+      const fx = sx + mvx * step * sgn + (-mvy) * 8 * scale * sgn;
+      const fy = sy + 5 * scale + mvy * step * sgn * 0.55 + mvx * 3 * scale * sgn;
+      const lift = Math.max(0, Math.sin(phase + (sgn > 0 ? 0 : Math.PI))) * 3.4 * scale / Math.sqrt(w);
+      c.fillStyle = "rgba(10,6,20,0.35)";
+      c.fillRect(fx - 5 * scale, sy + 6 * scale, 10 * scale, 3.4 * scale);
+      c.fillStyle = footCol;
+      c.fillRect(fx - 5 * scale, fy - lift, 10 * scale, 5 * scale);
+    }
   }
-  /* Cuerpo: de perfil se estrecha un poco; de espaldas, sin cara. */
+  /* Cuerpo con balanceo, aplastamiento y estrechado de perfil.
+     Sin tubo-arma: la mirada y la pose dicen hacia dónde apunta. */
   c.save();
   c.translate(sx, baseY);
-  if (side) c.scale(0.86, 1);
+  c.rotate(sway);
+  c.scale((side ? 0.84 : 1) * (2 - squash) * 0.5 + 0.5, squash);
+  /* Inclinación hacia la dirección de apuntado al disparar. */
+  if (e.muzzleT > 0) c.translate(dirX * 2.4 * scale, dirY * 1.4 * scale);
   c.translate(-sx, -baseY);
   drawSprite(c, e.char, sx, baseY, px, flip, alpha);
   c.restore();
   const headY = baseY - 10.5 * px;
   if (back) {
-    /* Nuca: tapa la cara con el color dominante del sombrero/casco. */
     const cover = e.char.palette.H || e.char.palette.M || e.char.palette.N ||
                   e.char.palette.W || e.char.palette.K || e.char.palette.P || "#333";
     c.globalAlpha = alpha;
@@ -1041,48 +1229,128 @@ function drawMonigote(c, e, sx, sy, scale) {
     c.fillRect(sx - 3.2 * px, headY - 1.6 * px, 6.4 * px, 4.4 * px);
     c.globalAlpha = 1;
   } else if (dirY > -0.2) {
-    /* Ojos mirando hacia la orientación (16 posiciones). */
     c.globalAlpha = alpha;
-    c.fillStyle = "#1c1428";
+    c.fillStyle = "#fff";
     const ex = dirX * 2.2 * px, ey = dirY * 1.1 * px;
     const spread = side ? 0.9 * px : 1.8 * px;
-    c.fillRect(sx - spread + ex - px * 0.45, headY + ey, px * 0.9, px * 1.1);
-    if (!side) c.fillRect(sx + spread + ex - px * 0.45, headY + ey, px * 0.9, px * 1.1);
+    c.fillRect(sx - spread + ex - px * 0.62, headY + ey - px * 0.2, px * 1.24, px * 1.3);
+    if (!side) c.fillRect(sx + spread + ex - px * 0.62, headY + ey - px * 0.2, px * 1.24, px * 1.3);
+    c.fillStyle = "#1c1428";
+    c.fillRect(sx - spread + ex + dirX * px * 0.3 - px * 0.34, headY + ey, px * 0.68, px * 0.85);
+    if (!side) c.fillRect(sx + spread + ex + dirX * px * 0.3 - px * 0.34, headY + ey, px * 0.68, px * 0.85);
     c.globalAlpha = 1;
   }
-  /* Brazo y arma en la orientación exacta, con fogonazo al disparar. */
-  const handX = sx + dirX * 13 * scale;
-  const handY = sy - 16 * scale + dirY * 9 * scale;
-  const tipX = sx + dirX * 32 * scale;
-  const tipY = sy - 16 * scale + dirY * 24 * scale;
+  /* Brazos que se balancean al andar; al disparar, pose de apuntado
+     con fogonazo en estrella en la dirección de la mirada. */
+  const armSwing = moving ? Math.sin(phase) * 6 * scale : 0;
   c.globalAlpha = alpha;
-  c.strokeStyle = "#23233a"; c.lineWidth = 5 * scale; c.lineCap = "round";
-  c.beginPath(); c.moveTo(handX, handY); c.lineTo(tipX, tipY); c.stroke();
-  c.fillStyle = e.char.bulletColor;
-  c.fillRect(tipX - 2.5 * scale, tipY - 2.5 * scale, 5 * scale, 5 * scale);
-  if (e.muzzleT > 0) {
-    c.fillStyle = "#fff3c4";
-    const fx = tipX + dirX * 8 * scale, fy = tipY + dirY * 8 * scale;
-    c.beginPath(); c.arc(fx, fy, 7 * scale, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "#ffd23f";
-    c.beginPath(); c.arc(fx, fy, 4 * scale, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = "rgba(20,14,34,0.9)"; c.lineWidth = 5.5 * scale; c.lineCap = "round";
+  if (e.muzzleT > 0 || e.sinceShot < 0.22) {
+    const hx = sx + dirX * 17 * scale, hy = sy - 17 * scale + dirY * 12 * scale;
+    c.beginPath(); c.moveTo(sx + dirX * 6 * scale, sy - 15 * scale); c.lineTo(hx, hy); c.stroke();
+    if (e.muzzleT > 0) {
+      const fx = sx + dirX * 27 * scale, fy = sy - 17 * scale + dirY * 19 * scale;
+      const grad = c.createRadialGradient(fx, fy, 0, fx, fy, 20 * scale);
+      grad.addColorStop(0, "rgba(255,243,196,0.95)");
+      grad.addColorStop(0.4, "rgba(255,210,63,0.55)");
+      grad.addColorStop(1, "rgba(255,140,40,0)");
+      c.fillStyle = grad;
+      c.beginPath(); c.arc(fx, fy, 20 * scale, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#fff8e0";
+      for (let i = 0; i < 4; i++) {
+        const a = e.angle + i * Math.PI / 2 + 0.4;
+        c.fillRect(fx + Math.cos(a) * 8 * scale - 2 * scale, fy + Math.sin(a) * 8 * scale - 2 * scale,
+          4 * scale, 4 * scale);
+      }
+    }
+  } else {
+    c.beginPath();
+    c.moveTo(sx - 13 * scale, sy - 16 * scale);
+    c.lineTo(sx - 17 * scale + armSwing * 0.4, sy - 4 * scale + armSwing * 0.3);
+    c.moveTo(sx + 13 * scale, sy - 16 * scale);
+    c.lineTo(sx + 17 * scale - armSwing * 0.4, sy - 4 * scale - armSwing * 0.3);
+    c.stroke();
   }
   c.globalAlpha = 1;
   if (e.hurtT > 0) {
     c.fillStyle = "rgba(255,60,60,0.35)";
-    c.beginPath(); c.arc(sx, sy - 14 * scale, 20 * scale, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(sx, sy - 14 * scale, 21 * scale, 0, Math.PI * 2); c.fill();
   }
   if (e.shieldT > 0) {
-    c.strokeStyle = "rgba(87,230,255,0.85)"; c.lineWidth = 2.5;
-    c.beginPath(); c.arc(sx, sy - 14 * scale, 27 * scale, 0, Math.PI * 2); c.stroke();
+    const pulse = 27 + Math.sin(e.walkT * 6) * 1.6;
+    c.strokeStyle = "rgba(87,230,255,0.9)"; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(sx, sy - 14 * scale, pulse * scale, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = "rgba(87,230,255,0.3)";
+    c.beginPath(); c.arc(sx, sy - 14 * scale, (pulse + 5) * scale, 0, Math.PI * 2); c.stroke();
   }
-  /* Recargando: arco sobre la cabeza. */
-  if (e.reloading > 0) {
-    const frac = 1 - e.reloading / e.char.reload;
+  /* Munición regenerándose: arco ámbar sobre la cabeza. */
+  if (e.ammo < e.char.mag && e.sinceShot >= e.char.regenDelay) {
+    const frac = e.ammo / e.char.mag;
     c.strokeStyle = "rgba(0,0,0,0.5)"; c.lineWidth = 4 * scale;
-    c.beginPath(); c.arc(sx, sy - 58 * scale, 9 * scale, 0, Math.PI * 2); c.stroke();
-    c.strokeStyle = "#ffd23f";
-    c.beginPath(); c.arc(sx, sy - 58 * scale, 9 * scale, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); c.stroke();
+    c.beginPath(); c.arc(sx, sy - 60 * scale, 9 * scale, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = "#ffb84d";
+    c.beginPath(); c.arc(sx, sy - 60 * scale, 9 * scale, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); c.stroke();
+  }
+}
+
+
+function drawFlora(c, X, Y, scale, camX, camY, viewH, t) {
+  for (const f of S.flora) {
+    if (Math.abs(f.x - camX) > VIEW_W / 2 + 60 || Math.abs(f.y - camY) > viewH / 2 + 60) continue;
+    const sway = Math.sin(t * 1.7 + f.seed * 3) * 3;
+    const bx = X(f.x), by = Y(f.y);
+    const hgt = (f.big ? 26 : 15) * scale;
+    c.strokeStyle = S.map.deco; c.lineWidth = 2.4 * scale; c.lineCap = "round";
+    for (let i = -1; i <= 1; i++) {
+      c.beginPath();
+      c.moveTo(bx + i * 5 * scale, by);
+      c.quadraticCurveTo(bx + i * 6 * scale + sway * scale * 0.4, by - hgt * 0.6,
+        bx + i * 7 * scale + sway * scale, by - hgt);
+      c.stroke();
+    }
+    if (f.big) {
+      c.fillStyle = S.map.wallTop;
+      c.fillRect(bx + sway * scale - 3 * scale, by - hgt - 4 * scale, 6 * scale, 6 * scale);
+    }
+  }
+}
+function drawCritter(c, cr, X, Y, scale, t) {
+  const flying = cr.kind === "pajaro" || cr.kind === "murcielago";
+  const lift = cr.z * 95 * scale;
+  const sx = X(cr.x), sy = Y(cr.y) - lift;
+  /* Sombra en el suelo: delata el vuelo aunque esté tras un muro. */
+  c.fillStyle = "rgba(10,6,20,0.3)";
+  c.beginPath(); c.ellipse(X(cr.x), Y(cr.y) + 4 * scale, 11 * scale, 4 * scale, 0, 0, Math.PI * 2); c.fill();
+  const flap = Math.sin(t * (cr.state === "flee" ? 26 : 7) + cr.seed * 5);
+  const body = cr.kind === "murcielago" ? "#4a3a6e" : cr.kind === "cangrejo" ? "#e05a4a" :
+    cr.kind === "conejo" ? "#e8e2d4" : cr.kind === "rana" ? "#57b84a" :
+    cr.kind === "raton" ? "#9a8f85" : cr.kind === "lagarto" ? "#7a9e4a" : "#f4ead5";
+  const accent = cr.kind === "pajaro" ? "#57a8e6" : body;
+  c.fillStyle = body;
+  if (flying) {
+    const wing = (10 + flap * 7) * scale;
+    c.beginPath();
+    c.moveTo(sx, sy);
+    c.lineTo(sx - 16 * scale, sy - wing * 0.7);
+    c.lineTo(sx - 6 * scale, sy + 3 * scale);
+    c.lineTo(sx + 6 * scale, sy + 3 * scale);
+    c.lineTo(sx + 16 * scale, sy - wing * 0.7);
+    c.closePath(); c.fill();
+    c.fillStyle = accent;
+    c.fillRect(sx - 4 * scale, sy - 5 * scale, 8 * scale, 8 * scale);
+    c.fillStyle = "#ffb84d";
+    c.fillRect(sx + 4 * scale, sy - 3 * scale, 5 * scale, 3 * scale);
+  } else {
+    const hop = cr.state === "flee" ? Math.abs(Math.sin(t * 18 + cr.seed)) * 6 * scale : 0;
+    c.beginPath(); c.ellipse(sx, sy - 5 * scale - hop, 11 * scale, 7 * scale, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = accent;
+    c.fillRect(sx + 7 * scale, sy - 11 * scale - hop, 7 * scale, 7 * scale);
+    if (cr.kind === "conejo") {
+      c.fillRect(sx + 8 * scale, sy - 22 * scale - hop, 3 * scale, 12 * scale);
+      c.fillRect(sx + 12 * scale, sy - 22 * scale - hop, 3 * scale, 12 * scale);
+    }
+    c.fillStyle = "#1c1428";
+    c.fillRect(sx + 11 * scale, sy - 9 * scale - hop, 2.4 * scale, 2.4 * scale);
   }
 }
 
@@ -1117,9 +1385,17 @@ function render() {
   for (let ty = y0; ty < S.camY + viewH / 2 + tile; ty += tile) {
     for (let tx = x0; tx < S.camX + VIEW_W / 2 + tile; tx += tile) {
       const h = Math.abs(Math.sin(tx * 12.9898 + ty * 78.233) * 43758.5453) % 1;
-      if (h > 0.55) ctx.fillRect(X(tx + h * 60), Y(ty + h * 40), 10 * scale, 6 * scale);
+      if (h > 0.5) ctx.fillRect(X(tx + h * 60), Y(ty + h * 40), 12 * scale, 7 * scale);
+      if (h > 0.82) { ctx.globalAlpha = 0.5; ctx.fillRect(X(tx + h * 30), Y(ty + h * 70), 22 * scale, 10 * scale); ctx.globalAlpha = 1; }
     }
   }
+  /* Luz ambiental: foco suave sobre el centro de cámara. */
+  const light = ctx.createRadialGradient(W / 2, H / 2, 60, W / 2, H / 2, Math.max(W, H) * 0.72);
+  light.addColorStop(0, "rgba(255,246,214,0.13)");
+  light.addColorStop(0.55, "rgba(255,246,214,0.03)");
+  light.addColorStop(1, "rgba(8,4,20,0.30)");
+  ctx.fillStyle = light;
+  ctx.fillRect(0, 0, W, H);
   ctx.beginPath();
   ctx.rect(0, 0, W, H);
   ctx.arc(X(0), Y(0), S.circleR * scale, 0, Math.PI * 2, true);
@@ -1137,7 +1413,7 @@ function render() {
   /* Terreno destructible: sombra desplazada + rejilla pixelada. */
   if (S.terrain && S.terrain.canvas) {
     ctx.imageSmoothingEnabled = false;
-    ctx.globalAlpha = 0.3;
+    ctx.globalAlpha = 0.42;
     ctx.drawImage(S.terrain.canvas, X(-ARENA_R) + 6 * scale, Y(-ARENA_R) + 8 * scale,
       ARENA_R * 2 * scale, ARENA_R * 2 * scale);
     ctx.globalAlpha = 1;
@@ -1145,14 +1421,46 @@ function render() {
       ARENA_R * 2 * scale, ARENA_R * 2 * scale);
   }
 
+  drawFlora(ctx, X, Y, scale, S.camX, S.camY, viewH, S.time);
+  /* Fauna terrestre (los pájaros van encima de todo, tras los muros). */
+  for (const cr of S.critters) {
+    if (cr.kind === "pajaro" || cr.kind === "murcielago") continue;
+    if (Math.abs(cr.x - S.camX) > VIEW_W / 2 + 80 || Math.abs(cr.y - S.camY) > viewH / 2 + 80) continue;
+    drawCritter(ctx, cr, X, Y, scale, S.time);
+  }
+
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   for (const p of S.powerups) {
-    const bobY = Math.sin(p.bob) * 4;
-    ctx.fillStyle = "rgba(16,10,30,0.75)";
-    ctx.strokeStyle = POWERUPS[p.type].color; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(X(p.x), Y(p.y) + bobY * scale, 17 * scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.font = Math.round(20 * scale) + "px serif";
-    ctx.fillText(POWERUPS[p.type].icon, X(p.x), Y(p.y) + bobY * scale + 1);
+    if (Math.abs(p.x - S.camX) > VIEW_W / 2 + 70 || Math.abs(p.y - S.camY) > viewH / 2 + 70) continue;
+    const pu = POWERUPS[p.type];
+    const bobY = Math.sin(p.bob) * 5;
+    const px2 = X(p.x), py2 = Y(p.y) + bobY * scale;
+    const pulse = 1 + Math.sin(p.bob * 2.2) * 0.1;
+    /* Halo y anillo giratorio: se ven de lejos y se leen como premio. */
+    const halo = ctx.createRadialGradient(px2, py2, 0, px2, py2, 40 * scale);
+    halo.addColorStop(0, pu.color + "55");
+    halo.addColorStop(1, pu.color + "00");
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(px2, py2, 40 * scale, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(10,6,20,0.35)";
+    ctx.beginPath(); ctx.ellipse(px2, Y(p.y) + 15 * scale, 16 * scale, 5 * scale, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = pu.color; ctx.lineWidth = 3 * scale;
+    ctx.setLineDash([8 * scale, 6 * scale]);
+    ctx.lineDashOffset = -S.time * 26 * scale;
+    ctx.beginPath(); ctx.arc(px2, py2, 22 * scale * pulse, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(16,10,30,0.88)";
+    ctx.beginPath(); ctx.arc(px2, py2, 17 * scale * pulse, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#fff8e0"; ctx.lineWidth = 1.6 * scale;
+    ctx.beginPath(); ctx.arc(px2, py2, 17 * scale * pulse, 0, Math.PI * 2); ctx.stroke();
+    ctx.font = Math.round(21 * scale * pulse) + "px serif";
+    ctx.fillText(pu.icon, px2, py2 + 1);
+    for (let i = 0; i < 3; i++) {
+      const a = S.time * 2.4 + i * 2.1 + p.bob;
+      ctx.fillStyle = pu.color;
+      ctx.fillRect(px2 + Math.cos(a) * 27 * scale - 2 * scale,
+        py2 + Math.sin(a) * 27 * scale - 2 * scale, 4 * scale, 4 * scale);
+    }
   }
 
   const viewer = spectateTarget();
@@ -1183,24 +1491,41 @@ function render() {
       const pipW = 7 * scale;
       const totalW = e.char.mag * (pipW + 2 * scale);
       for (let i = 0; i < e.char.mag; i++) {
-        ctx.fillStyle = i < e.ammo ? "#ffd23f" : "rgba(0,0,0,0.55)";
+        const fillFrac = clamp(e.ammo - i, 0, 1);
+        ctx.fillStyle = "rgba(0,0,0,0.55)";
         ctx.fillRect(sx - totalW / 2 + i * (pipW + 2 * scale), sy - 38 * scale, pipW, 4 * scale);
+        if (fillFrac > 0) {
+          ctx.fillStyle = fillFrac >= 1 ? "#ffd23f" : "#ffb84d";
+          ctx.fillRect(sx - totalW / 2 + i * (pipW + 2 * scale), sy - 38 * scale, pipW * fillFrac, 4 * scale);
+        }
       }
     }
   }
 
   for (const b of S.bullets) {
-    /* Estela corta según velocidad. */
     const sp = Math.hypot(b.vx, b.vy) || 1;
-    ctx.strokeStyle = b.color; ctx.globalAlpha = 0.45; ctx.lineWidth = 3 * scale;
+    const bx = X(b.x), by = Y(b.y);
+    /* Aura translúcida + estela + núcleo blanco: contraste total. */
+    const aura = ctx.createRadialGradient(bx, by, 0, bx, by, 24 * scale);
+    aura.addColorStop(0, b.color + "aa");
+    aura.addColorStop(0.45, b.color + "44");
+    aura.addColorStop(1, b.color + "00");
+    ctx.fillStyle = aura;
+    ctx.beginPath(); ctx.arc(bx, by, 24 * scale, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = b.color; ctx.globalAlpha = 0.75; ctx.lineWidth = 5 * scale; ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(X(b.x - b.vx / sp * 16), Y(b.y - b.vy / sp * 16));
-    ctx.lineTo(X(b.x), Y(b.y));
+    ctx.moveTo(X(b.x - b.vx / sp * 34), Y(b.y - b.vy / sp * 34));
+    ctx.lineTo(bx, by);
     ctx.stroke();
     ctx.globalAlpha = 1;
+    ctx.strokeStyle = "rgba(20,14,34,0.85)"; ctx.lineWidth = 1.6 * scale;
+    const bs = (b.size + 2) * scale;
     ctx.fillStyle = b.color;
-    const bs = b.size * scale;
-    ctx.fillRect(X(b.x) - bs / 2, Y(b.y) - bs / 2, bs, bs);
+    ctx.fillRect(bx - bs / 2, by - bs / 2, bs, bs);
+    ctx.strokeRect(bx - bs / 2, by - bs / 2, bs, bs);
+    ctx.fillStyle = "#ffffff";
+    const core = Math.max(2.4, b.size * 0.45) * scale;
+    ctx.fillRect(bx - core / 2, by - core / 2, core, core);
   }
   for (const p of S.particles) {
     ctx.globalAlpha = clamp(p.life * 2, 0, 1);
@@ -1209,7 +1534,44 @@ function render() {
   }
   ctx.globalAlpha = 1;
 
+  for (const cr of S.critters) {
+    if (cr.kind !== "pajaro" && cr.kind !== "murcielago") continue;
+    if (Math.abs(cr.x - S.camX) > VIEW_W / 2 + 120 || Math.abs(cr.y - S.camY) > viewH / 2 + 140) continue;
+    drawCritter(ctx, cr, X, Y, scale, S.time);
+  }
+  for (const fx of S.pickupFx) {
+    const k = 1 - fx.life / 0.9;
+    const fxX = X(fx.x), fxY = Y(fx.y) - k * 54 * scale;
+    ctx.globalAlpha = clamp(fx.life * 1.6, 0, 1);
+    ctx.strokeStyle = fx.color; ctx.lineWidth = 3.5 * scale;
+    ctx.beginPath(); ctx.arc(X(fx.x), Y(fx.y) - 14 * scale, (18 + k * 46) * scale, 0, Math.PI * 2); ctx.stroke();
+    ctx.font = "bold " + Math.round(17 * scale) + "px 'Courier New', monospace";
+    ctx.fillStyle = "#fff8e0";
+    ctx.fillText(fx.icon + " " + fx.label, fxX, fxY - 34 * scale);
+    ctx.globalAlpha = 1;
+  }
+  if (S.screenFlash) {
+    const a = clamp(S.screenFlash.life / 0.35, 0, 1);
+    ctx.fillStyle = S.screenFlash.color + Math.round(a * 52).toString(16).padStart(2, "0");
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = a;
+    ctx.font = "bold " + Math.round(Math.min(34, W * 0.045)) + "px 'Courier New', monospace";
+    ctx.fillStyle = "#fff8e0";
+    ctx.fillText(S.screenFlash.icon + " " + S.screenFlash.label, W / 2, H * 0.24);
+    ctx.globalAlpha = 1;
+  }
+  /* Viñeta final. */
+  const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.78);
+  vig.addColorStop(0, "rgba(8,4,20,0)");
+  vig.addColorStop(1, "rgba(8,4,20,0.42)");
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, H);
+
   drawJoystick(input.joyMove, "#ffd23f");
+  if (input.pendingAim && !input.joyAim) {
+    ctx.strokeStyle = "rgba(255,93,93,0.65)"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(input.pendingAim.ox, input.pendingAim.oy, 20, 0, Math.PI * 2); ctx.stroke();
+  }
   drawJoystick(input.joyAim, "#ff5d5d");
   drawMinimap();
 }
@@ -1343,18 +1705,14 @@ function updateHud() {
   hpBar.style.width = hpPct + "%";
   hpBar.className = hpPct <= 30 ? "low" : "";
   $("hp-text").textContent = Math.ceil(p.hp) + " / " + p.maxHp;
-  /* Munición y recarga. */
+  /* Munición regenerativa: pips y aviso de regeneración. */
   const ammoEl = $("ammo");
   if (ammoEl) {
-    if (p.reloading > 0) {
-      const frac = Math.round((1 - p.reloading / p.char.reload) * 100);
-      ammoEl.textContent = "🔄 Recargando… " + frac + "%";
-      ammoEl.className = "reloading";
-    } else {
-      ammoEl.textContent = "🔫 " + "▮".repeat(p.ammo) + "▯".repeat(Math.max(0, p.char.mag - p.ammo)) +
-        " " + p.ammo + "/" + p.char.mag;
-      ammoEl.className = p.ammo <= 1 ? "low-ammo" : "";
-    }
+    const full = Math.floor(p.ammo);
+    const regen = p.ammo < p.char.mag && p.sinceShot >= p.char.regenDelay;
+    ammoEl.textContent = "🔫 " + "▮".repeat(full) + "▯".repeat(Math.max(0, p.char.mag - full)) +
+      " " + full + "/" + p.char.mag + (regen ? "  ⟳" : p.ammo < 1 ? "  ⏳" : "");
+    ammoEl.className = p.ammo < 1 ? "reloading" : p.ammo <= 1.99 ? "low-ammo" : "";
   }
   const fx = [];
   if (p.speedT > 0) fx.push("⚡ " + p.speedT.toFixed(0) + "s");
@@ -1401,44 +1759,59 @@ function setupInput() {
     canvas.setPointerCapture(ev.pointerId);
     if (ev.pointerType === "mouse") {
       input.mouseDown = true; input.mouseX = ev.clientX; input.mouseY = ev.clientY;
+      input.mouseDownT = ev.timeStamp; input.mouseStartX = ev.clientX;
+      input.mouseStartY = ev.clientY; input.mouseMoved = 0;
       return;
     }
-    const joy = { id: ev.pointerId, ox: ev.clientX, oy: ev.clientY, x: ev.clientX, y: ev.clientY };
+    const joy = { id: ev.pointerId, ox: ev.clientX, oy: ev.clientY, x: ev.clientX, y: ev.clientY, t0: ev.timeStamp };
     if (ev.clientX < W / 2 && !input.joyMove) input.joyMove = joy;
-    else if (!input.joyAim) input.joyAim = joy;
+    else if (!input.joyAim && !input.pendingAim) input.pendingAim = joy;
   });
   canvas.addEventListener("pointermove", ev => {
-    if (ev.pointerType === "mouse") { input.mouseX = ev.clientX; input.mouseY = ev.clientY; return; }
+    if (ev.pointerType === "mouse") {
+      input.mouseX = ev.clientX; input.mouseY = ev.clientY;
+      if (input.mouseDown) {
+        input.mouseMoved = Math.max(input.mouseMoved,
+          Math.hypot(ev.clientX - input.mouseStartX, ev.clientY - input.mouseStartY));
+      }
+      return;
+    }
     for (const joy of [input.joyMove, input.joyAim]) {
       if (joy && joy.id === ev.pointerId) { joy.x = ev.clientX; joy.y = ev.clientY; }
     }
+    /* Arrastrar en la mitad derecha = joystick de apuntado al instante. */
+    if (input.pendingAim && input.pendingAim.id === ev.pointerId) {
+      const pa = input.pendingAim;
+      pa.x = ev.clientX; pa.y = ev.clientY;
+      if (Math.hypot(pa.x - pa.ox, pa.y - pa.oy) > TAP_MAX_PX) {
+        input.joyAim = pa; input.pendingAim = null;
+      }
+    }
   });
   const release = ev => {
-    if (ev.pointerType === "mouse") { input.mouseDown = false; return; }
+    if (ev.pointerType === "mouse") {
+      if (input.mouseDown &&
+          classifyTap(ev.timeStamp - input.mouseDownT, input.mouseMoved) === "tap") {
+        input.quickShot = true; // clic corto = disparo rápido asistido
+      }
+      input.mouseDown = false;
+      return;
+    }
     if (input.joyMove && input.joyMove.id === ev.pointerId) input.joyMove = null;
     if (input.joyAim && input.joyAim.id === ev.pointerId) input.joyAim = null;
+    if (input.pendingAim && input.pendingAim.id === ev.pointerId) {
+      const pa = input.pendingAim;
+      const dist = Math.hypot(pa.x - pa.ox, pa.y - pa.oy);
+      if (classifyTap(ev.timeStamp - pa.t0, dist) === "tap") input.quickShot = true;
+      input.pendingAim = null;
+    }
   };
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
 
-  window.addEventListener("keydown", ev => {
-    const k = ev.key.toLowerCase();
-    input.keys[k] = true;
-    if (k === "r") input.reload = true;
-  });
+  window.addEventListener("keydown", ev => { input.keys[ev.key.toLowerCase()] = true; });
   window.addEventListener("keyup", ev => { input.keys[ev.key.toLowerCase()] = false; });
 
-  const autoBtn = $("btn-auto");
-  const autoOn = ev => { ev.preventDefault(); input.auto = true; autoBtn.classList.add("active"); };
-  const autoOff = ev => { ev.preventDefault(); input.auto = false; autoBtn.classList.remove("active"); };
-  autoBtn.addEventListener("pointerdown", autoOn);
-  autoBtn.addEventListener("pointerup", autoOff);
-  autoBtn.addEventListener("pointerleave", autoOff);
-  autoBtn.addEventListener("pointercancel", autoOff);
-  const reloadBtn = $("btn-reload");
-  if (reloadBtn) {
-    reloadBtn.addEventListener("pointerdown", ev => { ev.preventDefault(); input.reload = true; });
-  }
   $("btn-quit").onclick = toMenu;
   $("btn-play").onclick = play;
   $("btn-again").onclick = play;
@@ -1460,7 +1833,10 @@ function pollInput() {
       input.aimX = dx; input.aimY = dy; input.firing = true;
     }
   }
-  if (input.mouseDown && S.player) {
+  /* Mantener el clic (o moverlo) = disparo dirigido; clic corto al
+     soltar = disparo rápido. Sin retraso si arrastras. */
+  if (input.mouseDown && S.player &&
+      (performance.now() - input.mouseDownT > TAP_MAX_MS || input.mouseMoved > TAP_MAX_PX)) {
     input.aimX = input.mouseX - W / 2;
     input.aimY = input.mouseY - H / 2;
     input.firing = true;
@@ -1509,7 +1885,8 @@ if (typeof module !== "undefined" && module.exports) {
     hasLineOfSight, circleRadiusAt, levelForXp, orientationIndex,
     buildTerrain, solidAt, solidCell, damageCell, damageTerrainAt, createWallAt,
     normalizeProfile, profileLevel, charUnlocked, charLockText, charById, mapById,
-    makeEntity, startReload, updateReload, shoot,
+    makeEntity, updateAmmo, burstDps, sustainedDps, spreadFor, classifyTap,
+    stepVelocity, critterFleeRadius, updateCritters, shoot, MATCH_SECONDS, VIEW_W,
     S, startMatch, update,
   };
 }
