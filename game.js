@@ -218,28 +218,54 @@ const Sound = {
       case "lose": [392, 330, 262, 196].forEach((f, i) => setTimeout(() => this.tone(f, 0.26, "triangle", 0.16), i * 170)); break;
     }
   },
-  /* Música retro: arpegio menor sencillo + bajo, en bucle. */
-  updateMusic(playing) {
-    if (!this.ctx || this.muted || !playing) return;
+  /* Música por escenario: cada arena su tema (escala, tempo, timbre
+     y percusión), generado con WebAudio sin archivos. El menú tiene
+     su propio tema alegre. Notas en semitonos sobre la raíz. */
+  themes: {
+    menu:      { root: 261.6, bpm: 112, wave: "square",   bass: "triangle", scale: [0,4,7,12,7,4, 0,4,7,12,14,12,7,4,2,0], perc: 0.5 },
+    desierto:  { root: 220.0, bpm: 96,  wave: "triangle", bass: "sine",     scale: [0,3,5,7,10,7,5,3, 0,3,5,12,10,7,5,3], perc: 0.3 },
+    estacion:  { root: 196.0, bpm: 132, wave: "sawtooth", bass: "square",   scale: [0,0,12,0,10,0,12,15, 0,0,12,0,10,7,5,3], perc: 0.8 },
+    templo:    { root: 293.7, bpm: 84,  wave: "sine",     bass: "sine",     scale: [0,2,5,7,9,7,5,2, 0,2,5,12,9,7,5,2], perc: 0.15 },
+    luna:      { root: 174.6, bpm: 72,  wave: "sine",     bass: "triangle", scale: [0,7,12,14,12,7, 5,7,12,19,14,12,7,5,3,0], perc: 0.1 },
+    isla:      { root: 246.9, bpm: 120, wave: "square",   bass: "triangle", scale: [0,4,7,4,9,7,4,2, 0,4,7,12,9,7,4,2], perc: 0.7 },
+    bosque:    { root: 233.1, bpm: 90,  wave: "triangle", bass: "sine",     scale: [0,3,7,10,7,3,5,7, 0,3,7,12,10,7,5,3], perc: 0.25 },
+    castillo:  { root: 164.8, bpm: 100, wave: "sawtooth", bass: "triangle", scale: [0,0,7,0,8,7,5,3, 0,0,7,12,10,8,7,5], perc: 0.6 },
+    cueva:     { root: 146.8, bpm: 116, wave: "square",   bass: "sawtooth", scale: [0,1,6,7,6,1,0,6, 0,1,6,13,12,7,6,1], perc: 0.9 },
+  },
+  theme: null,
+  updateMusic(themeKey) {
+    if (!this.ctx || this.muted) return;
+    const th = this.themes[themeKey] || this.themes.menu;
+    if (this.theme !== themeKey) { this.theme = themeKey; this.musicStep = 0; this.musicNext = 0; }
     const now = this.ctx.currentTime;
     if (this.musicNext < now) this.musicNext = now + 0.05;
-    const stepDur = 0.21;
-    const arp = [220, 261.6, 329.6, 440, 329.6, 261.6, 196, 246.9,
-                 220, 261.6, 329.6, 523.3, 440, 329.6, 261.6, 196];
+    const stepDur = 60 / th.bpm / 2;
     while (this.musicNext < now + 0.35) {
-      const i = this.musicStep % arp.length;
+      const i = this.musicStep % th.scale.length;
       const when = this.musicNext;
-      const mk = (freq, dur, type, vol) => {
-        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
-        o.type = type; o.frequency.value = freq;
-        g.gain.setValueAtTime(vol, when);
-        g.gain.exponentialRampToValueAtTime(0.001, when + dur);
-        o.connect(g); g.connect(this.musicGain);
+      const freq = th.root * Math.pow(2, th.scale[i] / 12);
+      const mk = (f, dur, type, vol) => {
+        const o = this.ctx.createOscillator(), gn = this.ctx.createGain();
+        o.type = type; o.frequency.value = f;
+        gn.gain.setValueAtTime(vol, when);
+        gn.gain.exponentialRampToValueAtTime(0.001, when + dur);
+        o.connect(gn); gn.connect(this.musicGain);
         o.start(when); o.stop(when + dur + 0.02);
       };
-      mk(arp[i], stepDur * 0.95, "square", 0.32);
-      if (i % 4 === 0) mk(arp[i] / 2, stepDur * 3.6, "triangle", 0.5);
-      if (i % 8 === 4) mk(arp[i] * 1.5, stepDur * 1.8, "sine", 0.22);
+      mk(freq, stepDur * 0.95, th.wave, 0.26);
+      if (i % 4 === 0) mk(th.root / 2, stepDur * 3.6, th.bass, 0.5);
+      if (i % 8 === 4) mk(freq * 1.5, stepDur * 1.8, "sine", 0.16);
+      if (th.perc > 0 && i % 2 === 1 && Math.random() < th.perc) {
+        const len = Math.floor(this.ctx.sampleRate * 0.03);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let k = 0; k < len; k++) ch[k] = (Math.random() * 2 - 1) * (1 - k / len);
+        const src = this.ctx.createBufferSource(); src.buffer = buf;
+        const gn = this.ctx.createGain(); gn.gain.value = 0.12;
+        const flt = this.ctx.createBiquadFilter(); flt.type = "highpass"; flt.frequency.value = 6000;
+        src.connect(flt); flt.connect(gn); gn.connect(this.musicGain);
+        src.start(when);
+      }
       this.musicStep++;
       this.musicNext += stepDur;
     }
@@ -2062,7 +2088,7 @@ function clientFxUpdate(dt) {
     S.camY += (focus.y - S.camY) * Math.min(1, dt * 6);
   }
   S.shake = Math.max(0, S.shake - dt * 26);
-  Sound.updateMusic(S.screen === "playing");
+  Sound.updateMusic(S.screen === "playing" && S.map ? S.map.id : "menu");
 }
 const MonigotesGame = {
   getSelection() {
@@ -2112,6 +2138,7 @@ function init() {
   resize();
   window.addEventListener("resize", resize);
   setupInput();
+  document.addEventListener("pointerdown", () => Sound.ensure(), { passive: true });
   refreshMenu();
   if (typeof MonigotesNet !== "undefined") MonigotesNet.init();
   let last = performance.now();
@@ -2125,11 +2152,11 @@ function init() {
       else {
         sim.update(dt);
         playEvents(sim.drainEvents());
-        Sound.updateMusic(true);
         if (S.ended && S.lastResult) awardResult(S.lastResult, S.map.id, S.selChar);
       }
       updateHud();
     }
+    Sound.updateMusic(S.screen === "playing" && S.map ? S.map.id : "menu");
     if (S.screen === "menu") drawMenuAnimations(now / 1000);
     else render();
     requestAnimationFrame(frame);
