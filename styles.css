@@ -444,3 +444,28 @@ body {
 .room-item { width: 100%; text-align: left; font: inherit; font-size: 13.5px; font-weight: bold; background: rgba(24,16,46,.85); color: #f4ead5; border: 2px solid #574b8a; padding: 9px 11px; cursor: pointer; }
 .room-item:hover { border-color: #ffd23f; }
 .room-empty { color: #9d8fc4; font-size: 13px; padding: 6px 2px; }
+
+.big-action-tutorial { background: linear-gradient(180deg,#ffe9a8,#f2c94c); color:#3a2a05; border-color:#fff3c4; box-shadow:0 5px 0 #a97c14,0 8px 16px rgba(0,0,0,.45); }
+.big-action-tutorial:active { box-shadow:0 2px 0 #a97c14; }
+#tutorial-panel {
+  position:absolute; left:50%; transform:translateX(-50%);
+  bottom:calc(max(12px, env(safe-area-inset-bottom)) + 74px);
+  width:min(600px,72vw); pointer-events:none; text-align:center;
+  background:rgba(16,10,30,.55); border:1px solid rgba(255,210,63,.45);
+  border-radius:14px; padding:8px 14px 10px; backdrop-filter:blur(3px);
+  text-shadow:1px 1px 2px #000; z-index:6;
+}
+#tutorial-progress { font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#ffd23f; font-weight:bold; }
+#tutorial-title { font-size:19px; font-weight:bold; color:#f4ead5; }
+#tutorial-text { margin:2px 0 7px; font-size:14.5px; line-height:1.35; color:#efe8ff; }
+#tutorial-buttons { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+#tutorial-buttons button {
+  pointer-events:auto; font-family:inherit; font-weight:bold; font-size:13px;
+  padding:7px 13px; border-radius:999px; cursor:pointer;
+  border:2px solid rgba(244,234,213,.6); background:rgba(32,23,55,.8); color:#f4ead5;
+}
+#btn-tutorial-next { background:#2e7a5f !important; border-color:#a9f2d4 !important; }
+@media (max-height:500px) {
+  #tutorial-panel { bottom:calc(max(8px, env(safe-area-inset-bottom)) + 62px); padding:5px 10px 7px; }
+  #tutorial-title { font-size:16px; } #tutorial-text { font-size:12.5px; margin-bottom:4px; }
+}

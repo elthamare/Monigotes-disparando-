@@ -1731,6 +1731,7 @@ function showEnd() {
   $("end-unlocks").innerHTML = r.unlocks.join("<br>");
 }
 function toMenu() {
+  endTutorial();
   if (online.active && typeof MonigotesNet !== "undefined") MonigotesNet.leave();
   online.active = false;
   S.screen = "menu";
@@ -1751,6 +1752,7 @@ function lockLandscape() {
   } catch (e) { /* no soportado */ }
 }
 function play() {
+  endTutorial();
   lockLandscape();
   online.active = false; online.awarded = false;
   $("menu").classList.add("hidden");
@@ -1759,6 +1761,157 @@ function play() {
   $("hud").classList.remove("hidden");
   sim.startMatch({ mode: S.mode, mapIdx: S.selMap, charIdx: S.selChar,
     difficulty: S.profile.settings.difficulty, fx: true });
+}
+
+/* ---------- Tutorial guiado (local, sin XP) ---------- */
+const tutorial = { active: false, free: false, step: 0, moved: 0, fireTime: 0,
+  flags: {}, lastX: 0, lastY: 0, target: null, hadGrenade: false, done: false };
+const TUTORIAL_STEPS = [
+  { title: "🚶 Moverse",
+    text: "Pulgar izquierdo y arrastra para moverte (en PC: WASD). A medio gas vas despacio y en silencio; a tope corres. Da una vuelta corta." },
+  { title: "🎯 Apuntar y disparar",
+    text: "Mantén y arrastra en la mitad derecha para apuntar y disparar dirigido (en PC: mantén el clic). Ojo: quieto apuntas fino, corriendo los disparos se dispersan." },
+  { title: "⚡ Disparo rápido",
+    text: "Toque corto en la mitad derecha (en PC: clic corto) = disparo rápido al enemigo visible más cercano. Pruébalo." },
+  { title: "💨 Esquiva",
+    text: "Doble toque en el lado izquierdo y arrastra: esquivas en esa dirección (en PC: Shift o espacio). Úsala para salir de un apuro; tarda 2 s en recargar." },
+  { title: "⛏️ Cavar muros",
+    text: "Pégate a un muro y dispara hacia él: cavas gratis y abres un boquete. Todo el escenario se destruye píxel a píxel, también a tiros desde lejos." },
+  { title: "✨ Power-ups",
+    text: "Te he dejado un power-up cerca: cógelo pasando por encima. Hay velocidad, escudo, curación, disparo doble, rebote, perforante, demoledor y disparos-muro." },
+  { title: "📦 Caja y granada",
+    text: "Cada minuto cae una caja en un sitio aleatorio. Te dejo una cerca: ábrela y tu próximo disparo será una granada. Hay 5 tipos: 💣 explosiva, 🧊 hielo, 🔥 fuego, ⚡ eléctrica y ✨ racimo. ¡Lánzala!" },
+  { title: "🌀 Portales y movilidad",
+    text: "Los portales morados teletransportan al otro extremo. Según la arena hay saltos, tirolinas y tubos. Ve al punto de movilidad más cercano y úsalo." },
+  { title: "⭕ Círculo, ruido y pisadas",
+    text: "El círculo se encoge y fuera recibes daño: muévete hacia dentro. Disparar y correr te delata como punto naranja en el minimapa enemigo; tus pisadas quedan marcadas en el suelo y la fauna asustada delata a quien pasa tras un muro.",
+    info: true },
+];
+function tutorialFreeSpot(dist) {
+  const p = S.player;
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2 + 0.4;
+    const x = p.x + Math.cos(a) * dist, y = p.y + Math.sin(a) * dist;
+    if (Math.hypot(x, y) < ARENA_R - 60 && !solidAt(S.terrain, x, y)) return { x, y };
+  }
+  return { x: p.x + dist, y: p.y };
+}
+function tutorialEnterStep() {
+  const p = S.player;
+  tutorial.moved = 0; tutorial.fireTime = 0; tutorial.flags = {};
+  tutorial.target = null; tutorial.hadGrenade = false;
+  tutorial.lastX = p.x; tutorial.lastY = p.y;
+  const step = tutorial.step;
+  if (step === 5) { // power-up cerca
+    const spot = tutorialFreeSpot(190);
+    const pu = { type: "escudo", x: spot.x, y: spot.y, bob: 0 };
+    S.powerups.push(pu); tutorial.target = pu;
+  } else if (step === 6) { // caja aterrizada cerca
+    const spot = tutorialFreeSpot(230);
+    S.crate = { state: "landed", x: spot.x, y: spot.y, z: 0, t: 0, nextAt: S.time + 9999 };
+    tutorial.target = S.crate;
+  } else if (step === 7) { // movilidad más cercana
+    p.portalCd = 0; p.mobilityCd = 0;
+    const pts = [];
+    if (S.features) {
+      for (const q of S.features.portals) pts.push({ x: q.x, y: q.y, label: "portal 🌀" });
+      for (const m of S.features.mobility) pts.push({ x: m.x, y: m.y, label: m.kind });
+    }
+    pts.sort((a, b) => dist2(p.x, p.y, a.x, a.y) - dist2(p.x, p.y, b.x, b.y));
+    tutorial.target = pts[0] || null;
+  }
+  tutorialRender();
+}
+function tutorialRender() {
+  const panel = $("tutorial-panel");
+  if (!panel) return;
+  panel.classList.toggle("hidden", !tutorial.active || tutorial.free);
+  if (!tutorial.active || tutorial.free) return;
+  const n = TUTORIAL_STEPS.length;
+  if (tutorial.done) {
+    $("tutorial-progress").textContent = "🎓 Tutorial completado";
+    $("tutorial-title").textContent = "🏆 ¡Enhorabuena, ya sabes jugar!";
+    $("tutorial-text").textContent = "Puedes seguir practicando aquí sin prisa o salir al menú y jugar en serio: solo, o creando una sala con amigos.";
+    $("btn-tutorial-next").textContent = "Seguir practicando 🎯";
+    $("btn-tutorial-next").classList.remove("hidden");
+    $("btn-tutorial-skip").classList.add("hidden");
+    return;
+  }
+  const st = TUTORIAL_STEPS[tutorial.step];
+  $("tutorial-progress").textContent = "Paso " + (tutorial.step + 1) + " de " + n;
+  $("tutorial-title").textContent = st.title;
+  let extra = "";
+  if (tutorial.target && S.player) {
+    const dx = tutorial.target.x - S.player.x, dy = tutorial.target.y - S.player.y;
+    const d = Math.round(Math.hypot(dx, dy));
+    const arrows = ["➡️","↘️","⬇️","↙️","⬅️","↖️","⬆️","↗️"];
+    const idx = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+    extra = "  " + arrows[idx] + " a " + d + " pasos" +
+      (tutorial.target.label ? " (" + tutorial.target.label + ")" : "");
+  }
+  if (tutorial.step === 6 && tutorial.hadGrenade) extra = "  ¡Granada en mano! Dispara para lanzarla 💣";
+  $("tutorial-text").textContent = st.text + extra;
+  $("btn-tutorial-next").textContent = "Entendido ✓";
+  $("btn-tutorial-next").classList.toggle("hidden", !st.info);
+  $("btn-tutorial-skip").classList.remove("hidden");
+}
+function tutorialAdvance() {
+  if (!tutorial.active || tutorial.done) return;
+  tutorial.step++;
+  Sound.sfx("pickup", 0);
+  if (tutorial.step >= TUTORIAL_STEPS.length) { tutorial.done = true; tutorialRender(); }
+  else tutorialEnterStep();
+}
+function startTutorial() {
+  lockLandscape();
+  online.active = false; online.awarded = false;
+  $("menu").classList.add("hidden");
+  $("end").classList.add("hidden");
+  const lobby = $("lobby"); if (lobby) lobby.classList.add("hidden");
+  $("hud").classList.remove("hidden");
+  sim.startMatch({ mode: "solo", mapIdx: 0, charIdx: S.selChar,
+    difficulty: "facil", botCount: 3, lives: 9, fx: true });
+  tutorial.active = true; tutorial.free = false; tutorial.done = false; tutorial.step = 0;
+  tutorialEnterStep();
+}
+function endTutorial() {
+  tutorial.active = false; tutorial.free = false; tutorial.done = false;
+  const panel = $("tutorial-panel");
+  if (panel) panel.classList.add("hidden");
+}
+function tutorialObserveEvents(events) {
+  if (!tutorial.active) return;
+  for (const ev of events || []) {
+    if (ev.t === "wallSmash" && S.player && ev.id === S.player.id) tutorial.flags.wallSmash = true;
+    if (ev.t === "grenadeThrow") tutorial.flags.grenadeThrow = true;
+  }
+}
+function tutorialUpdate(dt) {
+  if (!tutorial.active || !S.player) return;
+  const p = S.player;
+  p.invulnT = Math.max(p.invulnT, 0.5); // no morir aprendiendo
+  if (p.hp < p.maxHp * 0.5) p.hp = p.maxHp;
+  if (tutorial.free || tutorial.done) return;
+  tutorial.moved += Math.hypot(p.x - tutorial.lastX, p.y - tutorial.lastY);
+  tutorial.lastX = p.x; tutorial.lastY = p.y;
+  if (input.firing) tutorial.fireTime += dt;
+  let ok = false;
+  switch (tutorial.step) {
+    case 0: ok = tutorial.moved > 200; break;
+    case 1: ok = tutorial.fireTime > 0.45; break;
+    case 2: ok = !!tutorial.flags.quick; break;
+    case 3: ok = !!tutorial.flags.dash || p.dashT > 0; break;
+    case 4: ok = !!tutorial.flags.wallSmash; break;
+    case 5: ok = p.shieldT > 0 || (tutorial.target && !S.powerups.includes(tutorial.target)); break;
+    case 6:
+      if (p.grenade) tutorial.hadGrenade = true;
+      ok = tutorial.hadGrenade && (!!tutorial.flags.grenadeThrow || !p.grenade);
+      break;
+    case 7: ok = p.portalCd > 0 || p.mobilityCd > 0 || !!p.transit; break;
+    case 8: ok = false; break; // informativo: botón Entendido
+  }
+  if (ok) tutorialAdvance();
+  else tutorialRender(); // refresca flecha/distancia
 }
 
 /* ---------- Entrada ---------- */
@@ -1872,6 +2025,17 @@ function setupInput() {
 
   $("btn-quit").onclick = toMenu;
   $("btn-play").onclick = () => { Sound.ensure(); play(); };
+  const btnTut = $("btn-tutorial");
+  if (btnTut) btnTut.onclick = () => { Sound.ensure(); startTutorial(); };
+  const btnTutSkip = $("btn-tutorial-skip");
+  if (btnTutSkip) btnTutSkip.onclick = () => tutorialAdvance();
+  const btnTutExit = $("btn-tutorial-exit");
+  if (btnTutExit) btnTutExit.onclick = () => toMenu();
+  const btnTutNext = $("btn-tutorial-next");
+  if (btnTutNext) btnTutNext.onclick = () => {
+    if (tutorial.done) { tutorial.free = true; tutorialRender(); }
+    else tutorialAdvance();
+  };
   $("btn-again").onclick = () => {
     Sound.ensure();
     if (online.active && typeof MonigotesNet !== "undefined") MonigotesNet.rematch();
@@ -1936,6 +2100,8 @@ function pollInput() {
     firing: input.firing,
     quick: input.quickShot, dash: input.dashQueued, dashX: input.dashX, dashY: input.dashY,
   };
+  if (tutorial.active && inp.quick) tutorial.flags.quick = true;
+  if (tutorial.active && inp.dash) tutorial.flags.dash = true;
   input.quickShot = false; input.dashQueued = false; input.dashX = 0; input.dashY = 0;
   if (online.active) {
     if (typeof MonigotesNet !== "undefined") MonigotesNet.sendInput(inp);
@@ -2019,6 +2185,7 @@ function awardResult(result, mapId, charIdx) {
 }
 /* ---------- Cliente multijugador (lo usa net.js) ---------- */
 function startOnlineMatch(config, youId, players) {
+  endTutorial();
   online.active = true; online.youId = youId; online.awarded = false;
   sim.startMatch({
     mode: config.mode, mapIdx: config.mapIdx, difficulty: config.difficulty,
@@ -2195,8 +2362,11 @@ function init() {
       if (online.active) clientFxUpdate(dt);
       else {
         sim.update(dt);
-        playEvents(sim.drainEvents());
-        if (S.ended && S.lastResult) awardResult(S.lastResult, S.map.id, S.selChar);
+        const evs = sim.drainEvents();
+        tutorialObserveEvents(evs);
+        playEvents(evs);
+        tutorialUpdate(dt);
+        if (S.ended && S.lastResult && !tutorial.active) awardResult(S.lastResult, S.map.id, S.selChar);
       }
       updateHud();
     }
@@ -2215,7 +2385,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = Object.assign({}, Sim, {
     normalizeProfile, profileLevel, charUnlocked, charLockText, charById, mapById,
     favoriteCharId, Sound, WEAPON_SOUND_IDS, vibrate, aimLineColors,
-    S, sim, MonigotesGame, awardResult,
+    S, sim, MonigotesGame, awardResult, tutorial, TUTORIAL_STEPS, startTutorial, tutorialUpdate, tutorialAdvance, tutorialObserveEvents, endTutorial,
     makeEntity: sim.makeEntity, updateAmmo: sim.updateAmmo, shoot: sim.shoot,
     tryWallSmash: sim.tryWallSmash, tryDash: sim.tryDash, damage: sim.damage,
     applyPowerup: sim.applyPowerup, burstDps: sim.burstDps,
