@@ -160,7 +160,7 @@ export const MAX_HUMANS = 16;       // en dúos; en solitario la sim admite 15
 export const MAX_HUMANS_SOLO = 15;
 const MAX_MSG_BYTES = 8192;
 const INPUT_LIMIT_PER_SEC = 70;     // el cliente debería enviar <=20/s
-const MSG_LIMIT_PER_SEC = 20;       // resto de mensajes
+const MSG_LIMIT_PER_SEC = 40;       // resto de mensajes
 
 export class RoomLogic {
   constructor(opts = {}) {
@@ -231,7 +231,7 @@ export class RoomLogic {
   publicPlayer(p) {
     return {
       id: p.id, name: p.name, charIdx: p.charIdx,
-      host: p.id === this.hostId, connected: !!p.connected,
+      host: p.id === this.hostId, connected: !!p.connected, ready: !!p.ready,
       team: p.team === undefined ? null : p.team,
     };
   }
@@ -281,6 +281,7 @@ export class RoomLogic {
       case "join": this.onJoin(conn, msg); break;
       case "config": this.onConfig(conn, msg); break;
       case "char": this.onChar(conn, msg); break;
+      case "ready": this.onReady(conn, msg); break;
       case "start": this.onStart(conn); break;
       case "input": this.onInput(conn, msg); break;
       case "rematch": this.onRematch(conn); break;
@@ -363,7 +364,7 @@ export class RoomLogic {
       token: this.randomUUID(),
       name: sanitizeName(msg.name),
       charIdx: sanitizeCharIdx(msg.charIdx),
-      team: null,
+      team: null, ready: false,
       joinSeq: this.joinSeq++,
       connected: true,
       ws: conn.ws,
@@ -412,6 +413,13 @@ export class RoomLogic {
     this.broadcastLobby();
     this.emitChange();
   }
+  onReady(conn, msg) {
+    const p = this.requirePlayer(conn); if (!p) return;
+    if (this.state === "playing") return;
+    p.ready = msg.ready !== false;
+    this.broadcastLobby();
+    this.emitChange();
+  }
   onChar(conn, msg) {
     const p = this.requirePlayer(conn); if (!p) return;
     if (this.state === "playing") { this.error(conn, "No se puede cambiar en plena partida."); return; }
@@ -423,6 +431,11 @@ export class RoomLogic {
     const p = this.requirePlayer(conn); if (!p) return;
     if (p.id !== this.hostId) { this.error(conn, "Solo el anfitrión puede empezar la partida."); return; }
     if (this.state === "playing") { this.error(conn, "La partida ya está en marcha."); return; }
+    const waiting = this.sortedPlayers().filter(x => x.connected && x.id !== this.hostId && !x.ready);
+    if (waiting.length) {
+      this.error(conn, "Faltan por dar a Listo: " + waiting.map(x => x.name).join(", "));
+      return;
+    }
     this.startMatch(conn);
   }
   onInput(conn, msg) {
@@ -665,7 +678,7 @@ export class RoomLogic {
     this.allGoneSince = null;
     /* Quien se fue durante la partida no entra en la siguiente. */
     for (const p of [...this.players.values()]) {
-      p.team = null;
+      p.team = null; p.ready = false;
       if (!p.connected) this.players.delete(p.id);
     }
     this.transferHostIfNeeded();
@@ -733,7 +746,7 @@ export class RoomLogic {
       joinSeq: this.joinSeq,
       players: this.sortedPlayers().map((p) => ({
         id: p.id, token: p.token, name: p.name, charIdx: p.charIdx,
-        team: p.team, joinSeq: p.joinSeq,
+        team: p.team, joinSeq: p.joinSeq, ready: !!p.ready,
       })),
     };
   }
@@ -747,6 +760,8 @@ export class RoomLogic {
       mode: sanitizeMode(data.config && data.config.mode),
       mapIdx: sanitizeMapIdx(data.config && data.config.mapIdx),
       difficulty: sanitizeDifficulty(data.config && data.config.difficulty),
+      botCount: data.config && (data.config.botCount === null || Number.isInteger(data.config.botCount)) ? data.config.botCount : null,
+      lives: data.config && Number.isInteger(data.config.lives) ? data.config.lives : 1,
     };
     this.players.clear();
     for (const raw of data.players.slice(0, this.maxHumans)) {
@@ -758,6 +773,7 @@ export class RoomLogic {
         charIdx: sanitizeCharIdx(raw.charIdx),
         team: typeof raw.team === "number" ? raw.team : null,
         joinSeq: typeof raw.joinSeq === "number" ? raw.joinSeq : this.joinSeq++,
+        ready: !!raw.ready,
         connected: false,
         ws: null,
       });

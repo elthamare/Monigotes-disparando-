@@ -340,7 +340,7 @@ const SERVER_URL =
         what.className = "lobby-player-char";
         what.textContent = p.connected === false
           ? "📴 reconectando…"
-          : (chars[p.charIdx] || "Monigote");
+          : (chars[p.charIdx] || "Monigote") + (p.host ? "" : p.ready ? " · ✅ listo" : " · ⏳ sin listo");
         li.appendChild(who);
         li.appendChild(what);
         list.appendChild(li);
@@ -381,10 +381,21 @@ const SERVER_URL =
         ? "Eres el anfitrión 👑 Elige arena y modo y pulsa Empezar: los huecos los rellenan bots."
         : "La arena y el modo los elige el anfitrión 👑 Tú elige tu monigote y espera a que empiece.";
     }
+    const me = state.players.find((p) => p.id === state.youId);
+    const readyBtn = $("btn-ready-room");
+    if (readyBtn) {
+      readyBtn.classList.toggle("hidden", host);
+      readyBtn.textContent = me && me.ready ? "✅ ¡Listo! (toca para cancelar)" : "✅ ¡Listo!";
+      readyBtn.disabled = !state.connected;
+    }
+    const waiting = state.players.filter((p) => p.connected !== false && !p.host && !p.ready);
     const startBtn = $("btn-start-room");
     if (startBtn) {
       startBtn.classList.toggle("hidden", !host);
-      startBtn.disabled = !state.connected;
+      startBtn.disabled = !state.connected || waiting.length > 0;
+      startBtn.textContent = waiting.length
+        ? "⏳ Esperando a " + waiting.map((p) => p.name).join(", ")
+        : "▶ ¡Empezar partida!";
     }
   }
   function showLobby() {
@@ -1035,6 +1046,10 @@ const SERVER_URL =
     on("btn-share-room", "click", () => { shareRoom(); });
     on("btn-leave-room", "click", () => { leave(); });
     on("btn-start-room", "click", () => { startMatch(); });
+    on("btn-ready-room", "click", () => {
+      const me = state.players.find((p) => p.id === state.youId);
+      send({ t: "ready", ready: !(me && me.ready) });
+    });
     on("btn-rematch", "click", () => { rematch(); });
     on("btn-char-prev", "click", () => cycleChar(-1));
     on("btn-char-next", "click", () => cycleChar(1));

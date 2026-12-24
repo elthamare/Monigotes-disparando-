@@ -168,6 +168,7 @@ async function main() {
     const socket = new FakeSocket();
     const conn = logic.attach(socket);
     logic.handleMessage(conn, JSON.stringify({ t: "join", name, charIdx: 0, ...extra }));
+    if (socket.last("welcome")) logic.handleMessage(conn, JSON.stringify({ t: "ready", ready: true }));
     return { socket, conn, welcome: socket.last("welcome") };
   }
   const send = (logic, conn, msg) => logic.handleMessage(conn, JSON.stringify(msg));
@@ -352,6 +353,9 @@ async function main() {
     send(logic, ben.conn, { t: "rematch" }); // cualquiera puede pedir revancha
     eq(logic.state, "lobby", "rematch vuelve al lobby");
     eq(ben.socket.last("lobby").players.length, 2, "lobby tras revancha");
+    send(logic, ana.conn, { t: "start" });
+    eq(logic.state, "lobby", "sin Listo de Ben no empieza");
+    send(logic, ben.conn, { t: "ready", ready: true });
     send(logic, ana.conn, { t: "start" });
     eq(logic.state, "playing", "se puede volver a empezar");
     eq(sims.length, 2, "nueva sim para la revancha");
