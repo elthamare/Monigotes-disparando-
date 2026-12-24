@@ -19,7 +19,7 @@ const {
   buildTerrain, solidAt, solidCell, damageCell, damageTerrainAt, createWallAt,
   createWallArc, clearDisc, applyTerrainChange, pointVisible, visibilityPolygon,
   aimLineEnd, wallAheadDist, arenaExtras, arenaFeatures, weightedPowerupType,
-  viewHeightFor, seededRng,
+  viewHeightFor, seededRng, classifyTap,
 } = Sim;
 const sim = Sim.createSim({ fx: true });
 const S = sim.S;
@@ -1362,7 +1362,7 @@ function openPicker(kind) {
   items.forEach((_, i) => grid.appendChild(kind === "char" ? charCard(i, pick) : mapCard(i, pick)));
   picker.classList.remove("hidden");
   picker.dataset.animsBefore = JSON.stringify(animsBefore);
-  drawMenuAnimations(performance.now() / 1000);
+  try { drawMenuAnimations(performance.now() / 1000); } catch (e) { /* animación opcional */ }
 }
 function closePicker() {
   const picker = $("picker");
@@ -1405,7 +1405,7 @@ function refreshMenu() {
   mapsEl.appendChild(mapBtn);
 
   const closeBtn = $("picker-close");
-  if (closeBtn) closeBtn.onclick = () => { closePicker(); drawMenuAnimations(performance.now() / 1000); };
+  if (closeBtn) closeBtn.onclick = () => { closePicker(); try { drawMenuAnimations(performance.now() / 1000); } catch (e) { /* animación opcional */ } };
 
   const legend = $("power-legend");
   if (legend) {
@@ -1431,7 +1431,7 @@ function refreshMenu() {
     b.onclick = () => { S.mode = b.dataset.mode; refreshMenu(); };
   });
 
-  drawMenuAnimations(performance.now() / 1000);
+  try { drawMenuAnimations(performance.now() / 1000); } catch (e) { /* animación opcional */ }
 }
 
 function refreshSettings() {
