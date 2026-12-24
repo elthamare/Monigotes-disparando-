@@ -1,4 +1,6 @@
 "use strict";
+/* IIFE: no contaminar el ámbito global del navegador (game.js desestructura los mismos nombres). */
+(function () {
 /* ============================================================
    MONIGOTES DISPARANDO — sim.js (simulación compartida)
    La misma lógica corre en tres sitios:
@@ -2016,3 +2018,4 @@ const MonigotesSim = {
 if (typeof module !== "undefined" && module.exports) module.exports = MonigotesSim;
 if (typeof window !== "undefined") window.MonigotesSim = MonigotesSim;
 if (typeof self !== "undefined" && typeof window === "undefined") self.MonigotesSim = MonigotesSim;
+})();
