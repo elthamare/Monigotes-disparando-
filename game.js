@@ -1828,11 +1828,11 @@ function tutorialEnterStep() {
       tutorial.target = { x: bot.x, y: bot.y, label: "enemigo diana 🎯" };
     }
   } else if (step === 5) { // power-up cerca
-    const spot = tutorialFreeSpot(190);
+    const spot = tutorialFreeSpot(150);
     const pu = { type: "escudo", x: spot.x, y: spot.y, bob: 0 };
     S.powerups.push(pu); tutorial.target = pu;
   } else if (step === 6) { // caja aterrizada cerca
-    const spot = tutorialFreeSpot(230);
+    const spot = tutorialFreeSpot(160);
     S.crate = { state: "landed", x: spot.x, y: spot.y, z: 0, t: 0, nextAt: S.time + 9999 };
     tutorial.target = S.crate;
   } else if (step === 7) { // movilidad más cercana
@@ -1911,6 +1911,16 @@ function startTutorial() {
   $("hud").classList.remove("hidden");
   sim.startMatch({ mode: "solo", mapIdx: 0, charIdx: S.selChar,
     difficulty: "facil", botCount: 3, lives: 9, fx: true, tutorial: true });
+  /* Arena pequeña: todos cerca del centro. */
+  S.entities.forEach((e, i) => {
+    const a = (i / Math.max(1, S.entities.length)) * Math.PI * 2;
+    for (let r = 0; r < 500; r += 40) {
+      const x = Math.cos(a) * (120 + r), y = Math.sin(a) * (120 + r);
+      if (!solidAt(S.terrain, x, y)) { e.x = x; e.y = y; break; }
+    }
+    e.vx = 0; e.vy = 0;
+  });
+  if (S.player) { S.camX = S.player.x; S.camY = S.player.y; }
   tutorial.active = true; tutorial.free = false; tutorial.done = false; tutorial.step = 0;
   tutorialEnterStep();
 }

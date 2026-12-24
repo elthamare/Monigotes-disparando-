@@ -34,8 +34,8 @@ const WALL_SMASH_DMG = 110;     // daño al terreno en el centro (cae cualquier 
 const AIM_LINE_LEN = 300;      // longitud máxima del indicador de apuntado (u)
 const CRATE_TIME = 60;         // segundo en que cae la caja de suministros
 const MAX_DECALS = 140, MAX_FOOTPRINTS = 170;
-const TAP_MAX_MS = 350;
-const TAP_MAX_PX = 30;
+const TAP_MAX_MS = 450;
+const TAP_MAX_PX = 46;
 const MAP_SCALE = 1.45; // las formas v1.1 se escalan a la arena v1.2
 const CELL = 15;                       // tamaño de cada "píxel" destructible del mundo
 const GRID_N = Math.ceil((ARENA_R * 2) / CELL); // 180 x 180 celdas
@@ -1722,7 +1722,7 @@ function spectateTarget() {
 function update(dt) {
   const prevCircleR = S.circleR;
   S.time += dt;
-  if (S.tutorial) S.circleR = ARENA_R; // círculo pausado en el tutorial
+  if (S.tutorial) S.circleR = 680; // arena pequeña y círculo pausado en el tutorial
   else {
     S.circleR = circleRadiusAt(S.time);
     if (CIRCLE_PHASES.some(([a]) => S.time - dt < a && S.time >= a)) emitSfx("circle", null, null);
@@ -1804,6 +1804,7 @@ function update(dt) {
       moveEntity(e, mx, my, dt);
       if (inp.quick) {
         inp.quick = false;
+        e.fireCd = Math.min(e.fireCd, 0.05); // el toque rápido siempre responde
         const near = visibleEnemies(e, e.char.range)[0];
         shoot(e, near ? Math.atan2(near.e.y - e.y, near.e.x - e.x) : e.angle, QUICK_FIRE_FACTOR);
       } else if (inp.firing && inp.aim !== null && inp.aim !== undefined && isFinite(inp.aim)) {
