@@ -6,6 +6,10 @@
 <meta name="theme-color" content="#14101f">
 <title>Monigotes disparando</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -37,6 +41,7 @@
       <div id="xp-wrap"><div id="xp-bar"></div></div>
       <div id="xp-text">0 XP</div>
     </div>
+    <div id="profile-stats"></div>
   </header>
 
   <section class="menu-section chars-section">
@@ -58,6 +63,22 @@
     <button id="btn-play" type="button">▶ ¡A DISPARAR!</button>
   </section>
 
+  <section class="menu-section settings-section">
+    <h2>4 · Ajustes</h2>
+    <div id="difficulty-row">
+      <span class="settings-label">Bots:</span>
+      <button type="button" class="setting-btn" data-difficulty="facil">😌 Fácil</button>
+      <button type="button" class="setting-btn" data-difficulty="normal">🙂 Normal</button>
+      <button type="button" class="setting-btn" data-difficulty="dificil">😤 Difícil</button>
+      <button type="button" class="setting-btn" id="btn-sound">🔊 Sonido: sí</button>
+      <button type="button" class="setting-btn" id="btn-vibrate">📳 Vibración: sí</button>
+    </div>
+    <div id="cosmetics-row">
+      <span class="settings-label">Aspecto:</span>
+      <div id="cosmetics"></div>
+    </div>
+  </section>
+
   <section class="menu-section legend-section">
     <h2>Power-ups</h2>
     <div id="power-legend"></div>
@@ -68,7 +89,7 @@
     <p>
       📱 Móvil en horizontal: pulgar izquierdo para moverte. En la mitad derecha, <b>toque corto</b> = disparo rápido al enemigo visible más cercano; <b>mantener y arrastrar</b> = joystick para apuntar y disparar dirigido.<br>
       ⌨️ Escritorio: WASD para moverte, ratón para apuntar; clic corto = disparo rápido, clic mantenido = disparo dirigido.<br>
-      🔫 Sin botón de recarga: si te quedan balas se regeneran solas al dejar de disparar; si vacías el cargador a cero, recarga completa más lenta que devuelve todas las balas de golpe. 🧱 El escenario se destruye pixel a pixel: abre atajos en los muros. 🐦 Si los pájaros levantan el vuelo tras un muro, alguien pasa por ahí…
+      🔫 Sin botón de recarga: si te quedan balas se regeneran solas al dejar de disparar; si vacías el cargador a cero, recarga completa más lenta que devuelve todas las balas de golpe. 🧱 El escenario se destruye pixel a pixel: abre atajos en los muros. 🌫️ Lo que no ves queda en niebla: asómate con cuidado. 🐦 Si los pájaros levantan el vuelo tras un muro, alguien pasa por ahí…<br>💨 <b>Doble toque</b> en el lado izquierdo (o Shift/espacio) = dash. 🌀 Los portales morados teletransportan; busca saltos, tirolinas y tubos según la arena. 📦 A mitad de partida cae una caja de suministros en el centro.
     </p>
   </details>
 </div>

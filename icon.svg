@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#14101f"/>
+  <circle cx="256" cy="256" r="205" fill="#3f7a3a"/>
+  <circle cx="256" cy="256" r="205" fill="none" stroke="#f4ead5" stroke-width="14"/>
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#57e6ff" stroke-width="8" stroke-dasharray="26 18"/>
+  <g shape-rendering="crispEdges">
+    <rect x="196" y="150" width="120" height="34" fill="#8a5a2b"/>
+    <rect x="216" y="184" width="80" height="62" fill="#f2c184"/>
+    <rect x="232" y="206" width="16" height="20" fill="#1c1428"/>
+    <rect x="268" y="206" width="16" height="20" fill="#1c1428"/>
+    <rect x="206" y="246" width="100" height="76" fill="#b33a3a"/>
+    <rect x="216" y="322" width="32" height="62" fill="#3a4a8a"/>
+    <rect x="264" y="322" width="32" height="62" fill="#3a4a8a"/>
+    <rect x="206" y="384" width="44" height="22" fill="#4a2f18"/>
+    <rect x="262" y="384" width="44" height="22" fill="#4a2f18"/>
+    <rect x="330" y="196" width="54" height="18" fill="#ffd23f"/>
+    <rect x="398" y="188" width="26" height="34" fill="#fff8e0"/>
+  </g>
+</svg>

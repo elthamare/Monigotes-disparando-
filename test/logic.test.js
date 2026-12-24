@@ -8,12 +8,12 @@ function ok(cond, msg) { assert.ok(cond, msg); n++; }
 
 /* --- Contenido v1.3: 8 monigotes, 8 arenas, sin invisibilidad --- */
 ok(!("invisibilidad" in G.POWERUPS), "la invisibilidad ya no existe como power-up");
-ok(Object.keys(G.POWERUPS).length === 6, "quedan 6 power-ups");
+ok(Object.keys(G.POWERUPS).length === 8, "8 power-ups (doble y rebote nuevos)");
 for (const t of Object.keys(G.POWERUPS)) {
   ok(G.POWERUPS[t].weight > 0, t + " tiene peso de aparición");
 }
 ok(G.weightedPowerupType(0) === "velocidad", "sorteo ponderado: primer tramo");
-ok(G.weightedPowerupType(0.999) === "perforante", "sorteo ponderado: último tramo");
+ok(G.weightedPowerupType(0.999) === "rebote", "sorteo ponderado: último tramo");
 for (let i = 0; i < 200; i++) {
   ok(G.weightedPowerupType(i / 200) !== "invisibilidad", "nunca sale invisibilidad");
 }
@@ -77,7 +77,7 @@ ok(G.createWallAt(t3, 300, 300, [fakeEntity]) === 0, "no se crea muro encima de 
 /* Todas las arenas tienen muchos obstáculos destructibles. */
 for (const m of G.MAPS) {
   const t = G.buildTerrain(m);
-  ok(t.solidCount > 2200, m.name + " tiene masas continuas abundantes (" + t.solidCount + " celdas)");
+  ok(t.solidCount > 2600, m.name + " tiene masas continuas abundantes (" + t.solidCount + " celdas)");
 }
 
 /* --- Munición regenerativa (sin botón de recarga) --- */
@@ -260,6 +260,210 @@ for (let t = 0; t <= 195; t += 5) {
   const r = G.circleRadiusAt(t);
   ok(r <= prev + 0.001, "el radio nunca crece (t=" + t + ")");
   prev = r;
+}
+
+
+/* ================= v1.4 ================= */
+/* --- Muro con alcance y pared en arco --- */
+{
+  const t = G.buildTerrain({ id: "vacio", hardness: 30, rects: [], circles: [] });
+  const createdArc = G.createWallArc(t, 0, 0, 0, []);
+  ok(createdArc >= 12, "la pared en arco levanta muchas celdas (" + createdArc + ")");
+  ok(G.solidAt(t, 0, -60) && G.solidAt(t, 0, 60), "la pared cubre perpendicular al disparo");
+  ok(!G.hasLineOfSight(-160, 0, 160, 0, null, t), "la pared en arco bloquea la visión");
+  ok(G.WALL_BUILD_RANGE === 260, "alcance fijo del disparo-muro: 260 u");
+  /* En partida: el proyectil levanta el muro al cumplir el alcance
+     aunque no choque con nada. */
+  G.S.profile = G.normalizeProfile(null);
+  G.S.mode = "solo"; G.S.selChar = 0; G.S.selMap = 0; G.startMatch();
+  const pl = G.S.player;
+  /* Busca un sitio despejado con 320 u libres hacia el norte. */
+  outer: for (let yy = 1000; yy > -400; yy -= 60) {
+    for (let xx = -900; xx <= 900; xx += 60) {
+      let clear = true;
+      for (let d = 0; d <= 320; d += 20) if (G.solidAt(G.S.terrain, xx, yy - d)) { clear = false; break; }
+      const nearFeature = [...G.S.features.portals, ...G.S.features.mobility]
+        .some(f => Math.hypot(f.x - xx, f.y - yy) < 160);
+      if (clear && !nearFeature && Math.hypot(xx, yy) < 1150) { pl.x = xx; pl.y = yy; break outer; }
+    }
+  }
+  pl.buildT = 9; pl.buildCd = 0; pl.ammo = pl.char.mag; pl.fireCd = 0;
+  for (const e of G.S.entities) if (e !== pl) { e.x = 1200; e.y = -1200; }
+  const solidBefore = G.S.terrain.solidCount;
+  ok(G.shoot(pl, -Math.PI / 2, 1), "dispara con power-up de muro");
+  ok(pl.buildCd > 0, "levantar muro tiene enfriamiento");
+  for (let i = 0; i < 30; i++) G.update(0.05);
+  ok(G.S.terrain.solidCount > solidBefore, "el muro se levanta al cumplir el alcance sin chocar");
+  const wallBullet = G.S.bullets.find(b => b.build);
+  ok(!wallBullet, "el proyectil-muro se consume al levantar la pared");
+}
+
+/* --- Niebla de línea de visión --- */
+{
+  const t = G.buildTerrain(wallMap);
+  ok(G.pointVisible(-200, 0, -100, 0, t), "punto sin muro: visible");
+  ok(!G.pointVisible(-200, 0, 200, 0, t), "punto tras muro: en niebla");
+  ok(!G.pointVisible(-200, 0, -200 + G.FOG_VIEW_DIST + 50, 0, t), "más allá del radio de visión: niebla");
+  const poly = G.visibilityPolygon(-200, 0, t, 72);
+  ok(poly.length === 72, "polígono de visibilidad con 72 rayos");
+  const maxD = Math.max(...poly.map(pt => Math.hypot(pt.x + 200, pt.y)));
+  ok(maxD <= G.FOG_VIEW_DIST + 1, "el polígono no pasa del radio de visión");
+  const east = poly[0];
+  ok(east.x < 60, "el rayo hacia el muro para en el muro (x=" + east.x.toFixed(0) + ")");
+}
+
+/* --- Disparo doble y rebote --- */
+{
+  G.S.mode = "solo"; G.S.selChar = 0; G.S.selMap = 0; G.startMatch();
+  const pl = G.S.player;
+  pl.x = 0; pl.y = 900; pl.ammo = pl.char.mag; pl.fireCd = 0; pl.doubleT = 9;
+  G.S.bullets = [];
+  G.shoot(pl, 0, 1);
+  ok(G.S.bullets.length === 2, "disparo doble: dos proyectiles, mismo cargador");
+  ok(G.S.bullets.every(b => b.dmg < pl.char.dmg), "cada proyectil doble pega algo menos");
+  ok(pl.ammo === pl.char.mag - 1, "el doble gasta una sola bala del cargador");
+  pl.doubleT = 0; pl.bounceT = 9; pl.fireCd = 0; pl.ammo = pl.char.mag;
+  G.S.bullets = [];
+  G.shoot(pl, 0, 1);
+  ok(G.S.bullets.length === 1 && G.S.bullets[0].bounces === 1, "rebote: el proyectil lleva un rebote");
+  /* Rebote real contra un muro en partida. */
+  const b = G.S.bullets[0];
+  /* Coloca un muro justo delante y deja que la física lo refleje. */
+  G.createWallArc(G.S.terrain, pl.x + 120, pl.y, 0, []);
+  const vxBefore = b.vx;
+  for (let i = 0; i < 12 && G.S.bullets.includes(b); i++) G.update(0.03);
+  ok(!G.S.bullets.includes(b) || b.vx * vxBefore < 0 || b.bounces === 0,
+    "el proyectil rebota o se consume contra el muro");
+}
+
+/* --- Teletransportes y movilidad fija --- */
+for (const m of G.MAPS) {
+  const f = G.arenaFeatures(m);
+  ok(f.portals.length === 2, m.name + ": un par de teletransportes");
+  ok(Math.hypot(f.portals[0].x, f.portals[0].y) < G.ARENA_R, m.name + ": portal dentro de la arena");
+  ok(Math.hypot(f.portals[0].x - f.portals[1].x, f.portals[0].y - f.portals[1].y) > 900,
+    m.name + ": portales lejos entre sí");
+  ok(f.mobility.length === 2, m.name + ": dos elementos de movilidad");
+  const f2 = G.arenaFeatures(m);
+  ok(f.portals[0].x === f2.portals[0].x && f.mobility[0].x === f2.mobility[0].x,
+    m.name + ": elementos siempre en el mismo sitio (deterministas)");
+}
+{
+  G.S.mode = "solo"; G.S.selMap = 0; G.startMatch();
+  const pl = G.S.player;
+  const portal = G.S.features.portals[0];
+  const other = G.S.features.portals[1];
+  ok(!G.solidAt(G.S.terrain, portal.x, portal.y), "el portal nace en sitio libre");
+  pl.x = portal.x; pl.y = portal.y; pl.portalCd = 0;
+  ok(G.checkFeatures(pl), "pisar el portal teletransporta");
+  ok(Math.hypot(pl.x - other.x, pl.y - other.y) < 80, "aparece en el portal gemelo");
+  ok(pl.portalCd === G.PORTAL_CD, "teletransporte con enfriamiento");
+  const xAfter = pl.x, yAfter = pl.y;
+  G.checkFeatures(pl);
+  ok(pl.x === xAfter && pl.y === yAfter, "sin bucle: el enfriamiento impide re-teletransportarse");
+  /* Salto / tirolina / tubo según arena. */
+  for (const [mapIdx, kind] of [[5, "salto"], [0, "tirolina"], [1, "tubo"]]) {
+    G.S.selMap = mapIdx; G.startMatch();
+    const e = G.S.player;
+    const mob = G.S.features.mobility[0];
+    ok(mob.kind === kind, G.MAPS[mapIdx].name + ": movilidad " + kind);
+    e.x = mob.x; e.y = mob.y; e.mobilityCd = 0; e.portalCd = 99;
+    ok(G.checkFeatures(e) && e.transit && e.transit.kind === kind, kind + ": empieza el tránsito");
+    if (kind === "tubo") ok(e.hidden, "en el tubo va oculto");
+    let guard = 0;
+    while (e.transit && guard++ < 200) G.updateTransit(e, 0.05);
+    ok(!e.transit && !e.hidden, kind + ": el tránsito termina y reaparece");
+    ok(Math.hypot(e.x - mob.x2, e.y - mob.y2) < 90 || Math.hypot(e.x - mob.x, e.y - mob.y) < 90,
+      kind + ": llega al otro extremo");
+  }
+}
+
+/* --- Dash --- */
+{
+  G.S.mode = "solo"; G.S.selMap = 0; G.startMatch();
+  const pl = G.S.player;
+  pl.x = 0; pl.y = 900; pl.dashCd = 0;
+  ok(G.tryDash(pl, 1, 0), "dash disponible");
+  ok(pl.dashCd === G.DASH_CD && pl.dashT > 0, "dash con enfriamiento visible");
+  ok(!G.tryDash(pl, 1, 0), "sin dash hasta que pase el enfriamiento");
+  const x0 = pl.x;
+  for (let i = 0; i < 4; i++) G.update(0.05);
+  ok(pl.x > x0 + 60, "el dash desplaza rápido (" + (pl.x - x0).toFixed(0) + " u)");
+  /* Dash contra muro: no lo atraviesa. */
+  G.createWallArc(G.S.terrain, pl.x + 70, pl.y, 0, []);
+  pl.dashCd = 0; pl.dashT = 0;
+  G.tryDash(pl, 1, 0);
+  for (let i = 0; i < 6; i++) G.update(0.05);
+  ok(!G.solidAt(G.S.terrain, pl.x, pl.y), "tras el dash no queda dentro del muro");
+}
+
+/* --- Caja de suministros --- */
+{
+  G.S.mode = "solo"; G.S.selMap = 0; G.startMatch();
+  ok(G.S.crate.state === "waiting", "la caja espera a mitad de partida");
+  G.S.time = G.CRATE_TIME + 0.1;
+  G.updateCrate(0.05);
+  ok(G.S.crate.state === "falling", "la caja cae a mitad de partida");
+  ok(Math.hypot(G.S.crate.x, G.S.crate.y) < G.S.circleR, "cae dentro del círculo");
+  for (let i = 0; i < 90 && G.S.crate.state === "falling"; i++) G.updateCrate(0.05);
+  ok(G.S.crate.state === "landed", "la caja aterriza");
+  const pl = G.S.player;
+  pl.hp = 30; pl.x = G.S.crate.x; pl.y = G.S.crate.y;
+  G.updateCrate(0.05);
+  ok(G.S.crate.state === "opened", "tocarla la abre");
+  ok(pl.hp >= 90, "la caja cura (" + pl.hp + ")");
+  ok(pl.doubleT > 0 || pl.demoT > 0 || pl.shieldT > 0 || pl.bounceT > 0,
+    "la caja da un power-up fuerte");
+}
+
+/* --- Personalidades y dificultad --- */
+ok(Object.keys(G.PERSONALITIES).length === 4, "4 personalidades de bot");
+ok(G.DIFFICULTIES.facil.aimErr > G.DIFFICULTIES.normal.aimErr &&
+   G.DIFFICULTIES.normal.aimErr > G.DIFFICULTIES.dificil.aimErr,
+   "la dificultad ajusta la puntería");
+ok(G.DIFFICULTIES.dificil.rate > G.DIFFICULTIES.facil.rate, "la dificultad ajusta la cadencia");
+{
+  G.S.mode = "solo"; G.S.selMap = 0; G.startMatch();
+  const bots = G.S.entities.filter(e => !e.isPlayer);
+  ok(bots.every(b => G.PERSONALITIES[b.personality]), "cada bot tiene personalidad");
+  ok(new Set(bots.map(b => b.personality)).size >= 2, "hay variedad de personalidades en partida");
+}
+
+/* --- Estadísticas, ajustes y cosméticos (migración) --- */
+{
+  const old = G.normalizeProfile({ xp: 900, version: 2, wins: 3, matches: 20, kills: 55,
+    winsByMap: { desierto: 2 } });
+  ok(old.version === 3, "perfil migrado a v3");
+  ok(old.stats.wins === 3 && old.stats.matches === 20 && old.stats.kills === 55,
+    "las estadísticas heredan los contadores antiguos");
+  ok(old.settings.difficulty === "normal" && old.settings.sound === true &&
+     old.settings.vibrate === true, "ajustes por defecto");
+  const bad = G.normalizeProfile({ settings: { difficulty: "imposible", cosmetic: "nada" } });
+  ok(bad.settings.difficulty === "normal" && bad.settings.cosmetic === "clasico",
+    "ajustes inválidos se sanean");
+  ok(G.cosmeticUnlocked(G.cosmeticById("clasico"), G.normalizeProfile(null)),
+    "cosmético clásico desde el principio");
+  ok(!G.cosmeticUnlocked(G.cosmeticById("oro"), G.normalizeProfile(null)),
+    "el oro pide nivel alto");
+  ok(G.cosmeticUnlocked(G.cosmeticById("oro"),
+    G.normalizeProfile({ xp: 99999, version: 2 })), "con nivel, el oro se desbloquea");
+  const fav = G.normalizeProfile({ stats: { charPlays: { ninja: 7, vaquero: 3 } } });
+  ok(G.favoriteCharId(fav) === "ninja", "personaje favorito por partidas jugadas");
+}
+
+/* --- Sonido sin AudioContext no rompe (Node) --- */
+ok(G.Sound.available() === false, "en Node no hay WebAudio");
+ok(G.Sound.ensure() === false, "ensure() sin audio devuelve false sin romper");
+G.Sound.sfx("shoot", 0, "vaquero");
+G.Sound.updateMusic(true);
+ok(true, "sfx y música sin contexto no lanzan errores");
+G.vibrate(10);
+ok(true, "vibrar sin navigator no rompe");
+
+/* --- Más coberturas que en v1.3 --- */
+for (const m of G.MAPS) {
+  const t = G.buildTerrain(m);
+  ok(t.solidCount > 3000, m.name + ": racimos de cobertura abundantes (" + t.solidCount + ")");
 }
 
 /* --- Simulación de partidas completas (todos bots) --- */

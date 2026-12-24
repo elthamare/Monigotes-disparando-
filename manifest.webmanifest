@@ -1,0 +1,15 @@
+{
+  "name": "Monigotes disparando",
+  "short_name": "Monigotes",
+  "description": "Battle royale de arena retro: 15 monigotes, 3 minutos, solo queda uno.",
+  "lang": "es",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#14101f",
+  "theme_color": "#14101f",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

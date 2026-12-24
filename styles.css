@@ -201,3 +201,14 @@ body {
 .end-buttons { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
 .end-buttons button { font-size: 19px; padding: 12px 24px; }
 #btn-menu { background: #574b8a; color: #f4ead5; border-color: #8b7cc4; box-shadow: 0 6px 0 #352a5c; }
+
+/* v1.4: ajustes, estadísticas y cosméticos */
+#profile-stats{font-size:.82rem;color:#cbb8ff;margin-top:.35rem;text-align:center}
+.settings-section #difficulty-row,.settings-section #cosmetics-row{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;justify-content:center}
+#cosmetics-row{margin-top:.5rem}
+.settings-label{font-weight:700;color:#e8e2f4}
+.setting-btn,.cosmetic{background:#241a3f;color:#e8e2f4;border:2px solid #574b8a;border-radius:10px;padding:.45rem .7rem;font:inherit;font-weight:700;cursor:pointer}
+.setting-btn.selected,.cosmetic.selected{border-color:#ffd23f;background:#3a2a12;color:#ffd23f}
+.cosmetic.locked{opacity:.5;cursor:default}
+#cosmetics{display:flex;flex-wrap:wrap;gap:.45rem;justify-content:center}
+.cos-dot{display:inline-block;width:.8rem;height:.8rem;border-radius:50%;margin-right:.4rem;vertical-align:-.08rem;border:2px solid rgba(0,0,0,.45)}

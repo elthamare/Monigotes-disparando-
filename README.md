@@ -2,7 +2,7 @@
 
 Battle royale de arena **twin-stick** con estilo retro pixel art. Quince monigotes entran en un escenario circular que se va cerrando; gana el último en pie. Partidas de unos 3 minutos.
 
-**Versión 1.3**: sin power-up de invisibilidad (rompía el juego), cámara algo más alejada para ver más arriba y abajo en móvil horizontal, secuencia de muerte con los píxeles del monigote explotando hacia la cámara, menú inicial animado (monigotes vivos, arenas en carrusel con vista previa viva), recarga completa al vaciar el cargador, iconos pixel propios de power-up y efectos de iluminación (flash de disparo, chispas de impacto) con presupuesto de partículas adaptativo. Jugable en web contra bots (solo y dúos). Sin dependencias ni build: HTML, CSS y JavaScript vanilla, todo dibujado por código en canvas.
+**Versión 1.4** (todo de golpe): niebla de línea de visión, muchos más obstáculos en racimos de cobertura, power-up de muro con alcance fijo y pared en arco, disparo doble y rebote, un par de teletransportes por arena y movilidad temática fija (plataformas de salto, tirolinas, tubos), sonido completo generado por WebAudio con música retro, feedback de combate (números de daño, indicador direccional, kill feed), dash con doble toque, caja de suministros a mitad de partida, bots con personalidad y selector de dificultad, estadísticas y cosméticos por nivel, clima/huellas/casquillos/marcas de quemado, vibración en móvil y PWA instalable sin conexión. Jugable en web contra bots (solo y dúos). Sin dependencias ni build: HTML, CSS y JavaScript vanilla, todo dibujado por código en canvas y sonido sintetizado, sin archivos de audio ni imágenes.
 
 ## Cómo jugar
 
@@ -26,22 +26,30 @@ En el menú eliges monigote, escenario y modo, y a disparar. Los monigotes está
   - **Toque corto** (menos de ~260 ms y sin arrastrar): disparo rápido asistido al enemigo **visible** más cercano.
   - **Mantener y arrastrar**: joystick de apuntado y disparo dirigido, sin retraso al empezar a arrastrar.
 - **Escritorio**: WASD o flechas para moverte, ratón para apuntar; **clic corto** = disparo rápido asistido, **clic mantenido** (o arrastrado) = disparo dirigido.
+- **Dash/esquiva**: **doble toque** en la mitad izquierda (o **Shift/espacio** en escritorio) = impulso corto en tu dirección de movimiento, con enfriamiento de 2,6 s visible en el HUD (💨). No atraviesa muros. Los bots también lo usan para esquivar o salir de una recarga.
 - **Sin botón de recarga**: si te quedan balas, se regeneran solas al dejar de disparar un instante; si vacías el cargador a cero, entra una recarga completa más lenta que devuelve todas las balas de golpe (ver cálculo abajo). El arco rojo con ↻ sobre la cabeza y el aviso «RECARGA COMPLETA» en el HUD lo distinguen de la regeneración parcial ámbar.
 
 ### Reglas clave
 
 - **El círculo se cierra por fases** (empieza a los ~45 s y luego a los ~100, ~145 y ~172 s). Fuera del círculo recibes daño continuo, y cada vez duele más.
 - **Escenario destructible pixel a pixel**: los muros y obstáculos son una rejilla de celdas de 15 unidades con vida propia, con silueta oscura y textura para distinguirse del suelo. Cada impacto erosiona la celda que toca (se agrieta y oscurece) hasta abrir un hueco real por el que se ve y se pasa. En la v1.2 las masas son **grandes y continuas** (muros largos en L, arcos de rocas/árboles, entre 2.400 y 3.100 celdas sólidas por arena) y **más frágiles**: abrir un atajo o una tronera es una decisión viable, no un proyecto.
-- **Línea de visión real**: los muros bloquean la visión y las balas, incluidos los huecos que abras. No ves a los enemigos tras un muro, y los bots tampoco te ven a ti: esconderse y emboscar funciona. Disparar delata tu posición aproximada con un destello rojo en el minimapa.
+- **Línea de visión real y niebla**: los muros bloquean la visión y las balas, incluidos los huecos que abras. Desde la v1.4 lo que no ves queda **oscurecido por niebla** (polígono de visibilidad con borde suave y memoria corta semioscura de lo recién visto; en dúos compartes visión con tu compañero), así nadie «aparece» de repente al salir de un muro: ves venir el borde de tu visión. Radio de visión: 820 unidades. Los pájaros que huyen se ven **sobre** la niebla: siguen delatando a quien pasa tras un muro. Disparar también delata tu posición aproximada con un destello rojo en el minimapa. Rendimiento: una pasada por frame con canvas auxiliar y 44–84 rayos según la calidad adaptativa.
 - **Fauna que delata**: pájaros (y murciélagos en la cueva) levantan el vuelo cuando un monigote pasa cerca y se ven por encima de los muros, con su sombra en el suelo; conejos, ranas, cangrejos, ratones y lagartos huyen por tierra según la arena. Si los pájaros salen volando tras un muro, alguien pasa por ahí. Los bots **no** usan esta información: solo la ves tú. La vegetación se mece con el viento, sin molestar.
 - **Power-ups temporales** con iconos pixel propios (rayo, escudo, corazón, ladrillos, bomba, flecha), medallón oscuro con halo, columna de luz, rayos giratorios y flotación, para que se lean de lejos y no se confundan con balas ni fauna. Reaparecen; al cogerlos hay anillo de luz, icono y texto con lo que has cogido y un flash de pantalla si eres tú:
   - ⚡ **Velocidad** (+45 % durante 6 s)
   - 🛡️ **Escudo** (invulnerable 8 s)
   - ❤️ **Curación** (+45 de vida; los monigotes caídos también dejan una)
-  - 🧱 **Disparos-muro** (9 s): tus impactos levantan celdas de muro donde pegan. Esos muros también se pueden destruir.
+  - 🧱 **Disparos-muro** (9 s): tu proyectil viaja una distancia fija de **260 unidades** y al llegar (o al chocar antes) levanta una **pared en arco de 9 celdas** perpendicular a tu disparo, con segunda fila parcial: cobertura instantánea donde tú decides, también en campo abierto. Enfriamiento de 1,4 s entre muros para no amurallarte en círculo. Esos muros se destruyen como el resto.
   - 💥 **Demoledor** (9 s): tus disparos destruyen el escenario en área y con mucha más fuerza.
   - 🏹 **Perforante** (9 s): tus balas atraviesan muros y monigotes, perdiendo fuerza en cada celda.
+  - ✌️ **Disparo doble** (9 s): dos proyectiles por disparo con algo más de dispersión y daño por proyectil reducido (×0,78; perdigonadas ×0,62 con doble perdigón), mismo cargador.
+  - 🪃 **Rebote** (9 s): tus proyectiles rebotan una vez en los muros (daño ×0,85 tras el rebote): disparos en ángulo tras esquinas.
   - ~~Invisibilidad~~: eliminada en la v1.3 porque rompía el juego. Su probabilidad se reparte con pesos (velocidad y curación algo más frecuentes; escudo y demoledor algo menos).
+- **Teletransportes**: un par de portales morados fijos y opuestos por arena. Al pisar uno apareces en el otro con destello que te delata en el minimapa; enfriamiento de 6 s por jugador para que no sea huida infinita ni bucle. El círculo puede dejarlos fuera al cerrarse. Los bots los usan si pasan por encima o para escapar del círculo.
+- **Movilidad temática fija** (dos elementos por arena, siempre en el mismo sitio, marcados en el minimapa): **plataformas de salto** ⬆ que te lanzan en arco sobre los muros, visible y vulnerable en vuelo (Templo, Luna, Bosque); **tirolinas** entre dos postes, rápidas pero en línea recta y expuesto (Desierto, Isla); **tubos** 🕳️ entrada-salida donde vas oculto y sales con ruido y destello (Estación, Castillo, Cueva).
+- **Caja de suministros** 📦: a los ~82 s cae en paracaídas cerca del centro del círculo, anunciada con aviso, sonido y marca pulsante en el minimapa. Quien la toca se cura +60 y gana un power-up fuerte (doble, demoledor, escudo o rebote). Es un punto caliente a mitad de partida.
+- **Feedback de combate**: números de daño al acertar, flecha roja que indica de dónde te disparan, viñeta roja pulsante con vida baja, destello dorado al eliminar y lista discreta de eliminaciones con nombres.
+- **Sonido y vibración**: todo el audio se sintetiza con WebAudio (disparos por arma atenuados por distancia, impactos, demolición, recogida, muerte, círculo, portales, saltos, tirolinas, tubos, dash, caja y música retro en bucle). Se desbloquea tras el primer toque/clic y se puede silenciar en Ajustes. En móvil, vibración al recibir daño y al eliminar, desactivable.
 - **Muerte con píxeles hacia la cámara**: al caer, el sprite explota en sus píxeles, que vuelan hacia el espectador creciendo con parallax, con sombra que se desvanece y onda de choque (dorada si eres tú, verde si es tu compañero, roja si es un enemigo). Si un enemigo muere tras un muro no se ve: no delata posiciones. La cámara se queda un instante en tu muerte antes de pasar a tu compañero.
 - La vida es generosa: aguantas varios impactos, y hay curaciones para remontar.
 
@@ -116,11 +124,13 @@ Cada monigote tiene su arma única, su cargador y **su arena**. Para desbloquear
 
 ## Escenarios
 
-Ocho arenas circulares grandes, una por monigote, con materiales de distinta dureza, masas continuas destructibles, vegetación que se mece y fauna que se asusta: Cañón del Desierto, Estación Orbital, Templo de Bambú, Base Lunar, Isla del Tesoro, Bosque Encantado, Castillo del Reino y Cueva Volcánica.
+Ocho arenas circulares grandes, una por monigote, con materiales de distinta dureza, masas continuas destructibles, **racimos de cobertura en tres anillos** (formas en L, U y zigzag con huecos de disparo; ~4.900–5.500 celdas sólidas por arena, casi siempre hay una cobertura a un segundo de carrera), vegetación que se mece, fauna que se asusta, un par de teletransportes, movilidad temática fija y clima propio (arena en el desierto, chispas en la estación, hojas en templo/isla/bosque, polvo lunar, brasas en la cueva) con sombras según la luz de cada escenario: Cañón del Desierto, Estación Orbital, Templo de Bambú, Base Lunar, Isla del Tesoro, Bosque Encantado, Castillo del Reino y Cueva Volcánica.
 
 ## Progresión
 
 Ganas experiencia en cada partida (por jugar, por eliminaciones, por posición y un bonus por victoria). La curva de niveles es exigente: desbloquear a los últimos monigotes lleva unas cuantas partidas, y además hay que ganar en su arena. El nivel, la XP y las victorias por arena se guardan en el navegador (`localStorage`); si venías de versiones anteriores conservas tu XP y tu nivel. Desbloquear da más opciones, no ventajas de estadísticas: nadie gana por tener más nivel.
+
+En el menú también tienes **estadísticas** (partidas, victorias, eliminaciones, racha actual y máxima, monigote favorito), **ajustes** (dificultad de los bots fácil/normal/difícil —reacción, puntería y cadencia, sin trampas de visión—, sonido y vibración) y **cosméticos por nivel** (color de anillo y estela del jugador: Clásico, Menta nv. 2, Neón nv. 4, Magenta nv. 6, Oro nv. 8; solo aspecto). Los bots tienen **personalidad** (agresivo, camper de cobertura, carroñero de power-ups, equilibrado) que cambia cómo juegan, no cuánto ven.
 
 ## Publicarlo en GitHub Pages
 
@@ -132,9 +142,13 @@ El juego es estático y vive en la raíz del repositorio, así que:
 
 También funciona igual en GitLab Pages o cualquier hosting estático.
 
+### PWA sin conexión
+
+Con `manifest.webmanifest`, `icon.svg` (SVG, sin binarios que subir) y `sw.js`, el juego es **instalable y funciona sin conexión** tras la primera visita (caché de la carcasa: HTML, CSS, JS, manifest e icono; estrategia red primero con respaldo de caché). **Importante al publicar una versión nueva: sube `CACHE_VERSION` en `sw.js`** o los visitantes seguirán viendo la versión cacheada anterior. Limitación honesta: algunos navegadores piden iconos PNG de 192/512 px para el prompt de instalación completo; con SVG funciona en Chrome/Android recientes y, si no, queda como acceso directo web sin perder el modo offline.
+
 ## Tests
 
-Lógica pura verificable en Node: sin invisibilidad en la tabla de power-ups ni en el sorteo ponderado, cámara y vista vertical, destrucción granular y línea de visión tras abrir hueco, regeneración parcial vs recarga completa a cero (tiempos, no disparar durante la recarga, cargador entero de golpe, DPS de ambas vías), muerte con píxeles que avanzan hacia la cámara y se limpian, límites de partículas/luces y calidad adaptativa, dispersión y bloom, toque corto vs mantener, inercia y bonus en línea recta, fauna que huye ante proximidad, desbloqueos por nivel + victoria en arena, curva de XP, orientaciones, círculo y simulación de partidas completas solo/dúos que terminan en tiempo razonable:
+Lógica pura verificable en Node: sin invisibilidad y con disparo doble/rebote en la tabla de power-ups, muro con alcance fijo y pared en arco que bloquea la visión, niebla (punto visible vs tras muro, polígono que para en el muro), teletransportes deterministas con enfriamiento sin bucle, salto/tirolina/tubo (tránsito, ocultación y destino), dash con enfriamiento que no atraviesa muros, caja de suministros (caída, aterrizaje, curación y power-up), personalidades y dificultad, estadísticas/ajustes/cosméticos con migración de perfil, sonido sin AudioContext que no rompe, destrucción granular y línea de visión tras abrir hueco, regeneración parcial vs recarga completa, muerte con píxeles hacia la cámara, límites de partículas/luces y calidad adaptativa, dispersión, toque corto vs mantener, inercia, fauna que huye, desbloqueos, curva de XP, orientaciones, círculo y simulación de partidas completas solo/dúos:
 
 ```bash
 node --check game.js
@@ -146,5 +160,5 @@ node test/logic.test.js
 - **Salas online con amigos**: crear sala con código y jugar contra personas, manteniendo bots para rellenar huecos.
 - **Dúos online**: compañero humano en vez de bot.
 - **Matchmaking público** si el juego gusta.
-- **App Android**: empaquetar la web (PWA/APK) reutilizando el mismo código.
+- **App Android**: empaquetar la PWA en APK reutilizando el mismo código.
 - Más monigotes, escenarios y aspectos desbloqueables por nivel.
