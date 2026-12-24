@@ -791,7 +791,7 @@ const S = {
   critters: [], flora: [], pickupFx: [], screenFlash: null, ambientT: 0,
   features: null, crate: null, dmgNumbers: [], killFeed: [], decals: [],
   footprints: [], weather: [], fogMemory: [], fogTimer: 0,
-  hurtDir: null, killFlashT: 0, banner: null, difficulty: "normal",
+  hurtDir: null, killFlashT: 0, banner: null, difficulty: "normal", tutorial: false,
   player: null, time: 0, circleR: ARENA_R, powerTimer: 0, endTimer: -1, xpAwarded: false,
   camX: 0, camY: 0, shake: 0, lastResult: null,
   fx: true, events: [], terrainChanges: [], ended: false, winnerTeam: null,
@@ -848,6 +848,7 @@ function startMatch(config) {
   if (config.difficulty) S.difficulty = DIFFICULTIES[config.difficulty] ? config.difficulty : "normal";
   if (config.fx !== undefined) S.fx = !!config.fx;
   S.online = !!config.online;
+  S.tutorial = !!config.tutorial;
   S.viewerId = config.viewerId !== undefined ? config.viewerId : null;
   S.map = MAPS[S.selMap];
   S.terrain = buildTerrain(S.map);
@@ -1359,6 +1360,7 @@ function damage(target, amount, attacker) {
     return;
   }
   target.hp -= amount;
+  if (S.tutorial && target.hp < 1) target.hp = 1; // en el tutorial nadie muere
   target.hurtT = 0.15;
   burst(target.x, target.y, "#ff5d5d", 14, 340);
   burst(target.x, target.y, target.char.palette.K || "#ffffff", 8, 260);
@@ -1553,6 +1555,7 @@ function explode(b, x, y) {
 
 /* ---------- IA de los bots ---------- */
 function botThink(e, dt) {
+  if (e.tutorialDummy) { e.vx = 0; e.vy = 0; return { x: 0, y: 0 }; }
   const ai = e.ai;
   const pers = PERSONALITIES[e.personality] || PERSONALITIES.equilibrado;
   const diff = DIFFICULTIES[S.difficulty] || DIFFICULTIES.normal;
@@ -1719,8 +1722,11 @@ function spectateTarget() {
 function update(dt) {
   const prevCircleR = S.circleR;
   S.time += dt;
-  S.circleR = circleRadiusAt(S.time);
-  if (CIRCLE_PHASES.some(([a]) => S.time - dt < a && S.time >= a)) emitSfx("circle", null, null);
+  if (S.tutorial) S.circleR = ARENA_R; // círculo pausado en el tutorial
+  else {
+    S.circleR = circleRadiusAt(S.time);
+    if (CIRCLE_PHASES.some(([a]) => S.time - dt < a && S.time >= a)) emitSfx("circle", null, null);
+  }
   updateCrate(dt);
   /* Niebla: memoria corta de lo recién visto. */
   S.fogTimer -= dt;
@@ -1734,7 +1740,7 @@ function update(dt) {
     S.fogMemory[i].t -= dt;
     if (S.fogMemory[i].t <= 0) S.fogMemory.splice(i, 1);
   }
-  const zoneDps = 5 + S.time / 20;
+  const zoneDps = S.tutorial ? 0 : 5 + S.time / 20;
 
   for (const e of S.entities) {
     if (!e.alive) {

@@ -1232,12 +1232,19 @@ function render() {
   ctx.textAlign = "center";
   if (S.banner) {
     ctx.globalAlpha = clamp(S.banner.t, 0, 1) * 0.55;
-    ctx.font = "bold " + Math.round(Math.min(30, W * 0.04)) + "px 'Courier New', monospace";
+    const maxW = Math.min(W * 0.92, 640);
+    let fs = Math.round(Math.min(30, W * 0.04));
+    ctx.font = "bold " + fs + "px 'Courier New', monospace";
+    while (fs > 13 && ctx.measureText(S.banner.text).width + 36 > maxW) {
+      fs -= 2;
+      ctx.font = "bold " + fs + "px 'Courier New', monospace";
+    }
+    const tw = ctx.measureText(S.banner.text).width;
+    const bw2 = Math.min(maxW, tw + 36);
     ctx.fillStyle = "rgba(16,10,30,0.35)";
-    const bw2 = ctx.measureText(S.banner.text).width + 36;
     ctx.fillRect(W / 2 - bw2 / 2, H * 0.13 - 20, bw2, 40);
     ctx.fillStyle = "#ffd23f";
-    ctx.fillText(S.banner.text, W / 2, H * 0.13);
+    ctx.fillText(S.banner.text, W / 2, H * 0.13, bw2 - 24);
     ctx.globalAlpha = 1;
   }
   /* Indicador direccional de daño + viñeta de vida baja. */
@@ -1796,13 +1803,31 @@ function tutorialFreeSpot(dist) {
   }
   return { x: p.x + dist, y: p.y };
 }
+function tutorialSpotWithLos(dist) {
+  const p = S.player;
+  for (let k = 0; k < 36; k++) {
+    const a = (k / 36) * Math.PI * 2 + 0.3;
+    const x = p.x + Math.cos(a) * dist, y = p.y + Math.sin(a) * dist;
+    if (Math.hypot(x, y) < ARENA_R - 60 && !solidAt(S.terrain, x, y) &&
+        hasLineOfSight(p.x, p.y, x, y, S.map, S.terrain)) return { x, y };
+  }
+  return tutorialFreeSpot(dist);
+}
 function tutorialEnterStep() {
   const p = S.player;
   tutorial.moved = 0; tutorial.fireTime = 0; tutorial.flags = {};
   tutorial.target = null; tutorial.hadGrenade = false;
   tutorial.lastX = p.x; tutorial.lastY = p.y;
   const step = tutorial.step;
-  if (step === 5) { // power-up cerca
+  if (step === 2) { // bot diana visible y quieto para el toque rápido
+    const bot = S.entities.find(e => e !== p && e.alive);
+    if (bot) {
+      const spot = tutorialSpotWithLos(260);
+      bot.x = spot.x; bot.y = spot.y; bot.vx = 0; bot.vy = 0;
+      bot.hp = bot.maxHp; bot.tutorialDummy = true;
+      tutorial.target = { x: bot.x, y: bot.y, label: "enemigo diana 🎯" };
+    }
+  } else if (step === 5) { // power-up cerca
     const spot = tutorialFreeSpot(190);
     const pu = { type: "escudo", x: spot.x, y: spot.y, bob: 0 };
     S.powerups.push(pu); tutorial.target = pu;
@@ -1818,7 +1843,21 @@ function tutorialEnterStep() {
       for (const m of S.features.mobility) pts.push({ x: m.x, y: m.y, label: m.kind });
     }
     pts.sort((a, b) => dist2(p.x, p.y, a.x, a.y) - dist2(p.x, p.y, b.x, b.y));
-    tutorial.target = pts[0] || null;
+    tutorial.target = pts[0] || null; // fijo: no se recalcula en este paso
+    if (tutorial.target) {
+      // Acercar al jugador a ~200u del punto en hueco libre con visión.
+      for (let k = 0; k < 36; k++) {
+        const a = (k / 36) * Math.PI * 2;
+        const x = tutorial.target.x + Math.cos(a) * 200;
+        const y = tutorial.target.y + Math.sin(a) * 200;
+        if (Math.hypot(x, y) < ARENA_R - 60 && !solidAt(S.terrain, x, y)) {
+          p.x = x; p.y = y; p.vx = 0; p.vy = 0;
+          S.camX = x; S.camY = y;
+          tutorial.lastX = x; tutorial.lastY = y;
+          break;
+        }
+      }
+    }
   }
   tutorialRender();
 }
@@ -1857,6 +1896,7 @@ function tutorialRender() {
 }
 function tutorialAdvance() {
   if (!tutorial.active || tutorial.done) return;
+  for (const e of S.entities) e.tutorialDummy = false;
   tutorial.step++;
   Sound.sfx("pickup", 0);
   if (tutorial.step >= TUTORIAL_STEPS.length) { tutorial.done = true; tutorialRender(); }
@@ -1870,7 +1910,7 @@ function startTutorial() {
   const lobby = $("lobby"); if (lobby) lobby.classList.add("hidden");
   $("hud").classList.remove("hidden");
   sim.startMatch({ mode: "solo", mapIdx: 0, charIdx: S.selChar,
-    difficulty: "facil", botCount: 3, lives: 9, fx: true });
+    difficulty: "facil", botCount: 3, lives: 9, fx: true, tutorial: true });
   tutorial.active = true; tutorial.free = false; tutorial.done = false; tutorial.step = 0;
   tutorialEnterStep();
 }
