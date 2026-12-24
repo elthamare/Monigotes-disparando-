@@ -1556,6 +1556,11 @@ function explode(b, x, y) {
 /* ---------- IA de los bots ---------- */
 function botThink(e, dt) {
   if (e.tutorialDummy) { e.vx = 0; e.vy = 0; return { x: 0, y: 0 }; }
+  if (S.tutorial) { // bots pacíficos: pasean, no disparan
+    e.ai.wanderT = (e.ai.wanderT || 0) - dt;
+    if (e.ai.wanderT <= 0) { e.ai.wanderT = rand(2, 4); e.ai.wanderA = rand(0, Math.PI * 2); }
+    return { x: Math.cos(e.ai.wanderA || 0) * 0.35, y: Math.sin(e.ai.wanderA || 0) * 0.35 };
+  }
   const ai = e.ai;
   const pers = PERSONALITIES[e.personality] || PERSONALITIES.equilibrado;
   const diff = DIFFICULTIES[S.difficulty] || DIFFICULTIES.normal;
