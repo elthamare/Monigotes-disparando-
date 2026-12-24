@@ -1679,13 +1679,13 @@ function setupInput() {
       return;
     }
     const joy = { id: ev.pointerId, ox: ev.clientX, oy: ev.clientY, x: ev.clientX, y: ev.clientY, t0: ev.timeStamp };
-    if (ev.clientX < W / 2 && !input.joyMove) {
+    if (ev.clientX < W / 2) {
       /* Doble toque en el lado de movimiento = dash. */
       if (ev.timeStamp - input.lastMoveTapT < 340) input.dashQueued = true;
       input.lastMoveTapT = ev.timeStamp;
       input.joyMove = joy;
     }
-    else if (!input.joyAim && !input.pendingAim) input.pendingAim = joy;
+    else { input.joyAim = null; input.pendingAim = joy; }
   });
   canvas.addEventListener("pointermove", ev => {
     if (ev.pointerType === "mouse") {
@@ -1728,6 +1728,13 @@ function setupInput() {
   };
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
+  canvas.addEventListener("lostpointercapture", release);
+  window.addEventListener("pointerup", release);
+  window.addEventListener("pointercancel", release);
+  window.addEventListener("blur", () => {
+    input.joyMove = null; input.joyAim = null; input.pendingAim = null;
+    input.mouseDown = false; input.keys = {};
+  });
 
   window.addEventListener("keydown", ev => {
     Sound.ensure();
