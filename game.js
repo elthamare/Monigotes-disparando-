@@ -698,7 +698,12 @@ function drawFeatures(X, Y, scale, viewH) {
 /* Niebla de línea de visión: oscurece lo no visible con borde suave
    y memoria corta semioscura. Una pasada con canvas auxiliar. */
 let fogCanvas = null, fogCtx = null;
+function spectatorAll() {
+  return S.player && !S.player.alive && !(S.player.respawnT > 0) &&
+    !S.entities.some(e => e !== S.player && e.team === S.player.team && e.alive);
+}
 function drawFog(X, Y, scale) {
+  if (spectatorAll()) return; // muerto en solitario: se ve todo el mapa
   if (typeof document === "undefined" || !S.player) return;
   if (!fogCanvas) {
     fogCanvas = document.createElement("canvas");
@@ -970,7 +975,7 @@ function render() {
   const sorted = S.entities.filter(e => e.alive && !e.hidden).sort((a, b) => a.y - b.y);
   for (const e of sorted) {
     const sameTeam = e.team === S.player.team;
-    if (!sameTeam) {
+    if (!sameTeam && !spectatorAll()) {
       if (!hasLineOfSight(viewer.x, viewer.y, e.x, e.y, S.map, S.terrain)) continue;
     }
     const sx = X(e.x), sy = Y(e.y) - (e.z || 0) * 95 * scale;
@@ -1740,6 +1745,8 @@ function setupInput() {
       const scale = W / VIEW_W;
       S.camX -= (ev.clientX - input.camDrag.x) / scale;
       S.camY -= (ev.clientY - input.camDrag.y) / scale;
+      const cd = Math.hypot(S.camX, S.camY);
+      if (cd > ARENA_R) { S.camX *= ARENA_R / cd; S.camY *= ARENA_R / cd; }
       input.camDrag.x = ev.clientX; input.camDrag.y = ev.clientY;
     }
     /* Arrastrar en la mitad derecha = joystick de apuntado al instante. */
