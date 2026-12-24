@@ -46,12 +46,12 @@
   </header>
 
   <section class="menu-section chars-section">
-    <h2>1 · Tu monigote <small>desliza →</small></h2>
+    <h2>1 · Tu monigote</h2>
     <div id="chars" class="carousel"></div>
   </section>
 
   <section class="menu-section maps-section">
-    <h2>2 · Escenario <small>desliza →</small></h2>
+    <h2>2 · Escenario</h2>
     <div id="maps" class="carousel"></div>
   </section>
 
@@ -112,6 +112,14 @@
       🔫 Sin botón de recarga: si te quedan balas se regeneran solas al dejar de disparar; si vacías el cargador a cero, recarga completa más lenta que devuelve todas las balas de golpe. 🧱 El escenario se destruye pixel a pixel: abre atajos en los muros. 🌫️ Lo que no ves queda en niebla: asómate con cuidado. 🐦 Si los pájaros levantan el vuelo tras un muro, alguien pasa por ahí…<br>💨 <b>Doble toque</b> en el lado izquierdo (o Shift/espacio) = dash. 🌀 Los portales morados teletransportan; busca saltos, tirolinas y tubos según la arena. 📦 A mitad de partida cae una caja de suministros en el centro.
     </p>
   </details>
+</div>
+
+<div id="picker" class="hidden" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+  <div class="picker-head">
+    <h2 id="picker-title">Elige</h2>
+    <button id="picker-close" type="button">✕ Volver</button>
+  </div>
+  <div id="picker-grid"></div>
 </div>
 
 <!-- Sala con amigos: la rellena y la muestra/oculta net.js. -->

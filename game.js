@@ -656,7 +656,7 @@ function drawFeatures(X, Y, scale, viewH) {
     ctx.fillStyle = "rgba(10,6,20,0.4)";
     ctx.beginPath(); ctx.ellipse(px, py + 8 * scale, 26 * scale, 7 * scale, 0, 0, Math.PI * 2); ctx.fill();
     if (Math.random() < 0.35) {
-      addParticle({ x: p.x + rand(-22, 22), y: p.y + rand(-52, 4), vx: rand(-24, 24),
+      sim.addParticle({ x: p.x + rand(-22, 22), y: p.y + rand(-52, 4), vx: rand(-24, 24),
         vy: rand(-66, -26), life: rand(0.4, 0.8), color: "#c9b8ff", size: rand(2.5, 4.5), kind: "pixel" });
     }
   }
@@ -1304,6 +1304,77 @@ function centerInCarousel(el, card) {
   el.scrollLeft = Math.max(0, card.offsetLeft - el.clientWidth / 2 + card.clientWidth / 2);
 }
 
+function charCard(i, onPick) {
+  const ch = CHARACTERS[i];
+  const locked = !charUnlocked(ch, S.profile);
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "card" + (i === S.selChar ? " selected" : "") + (locked ? " locked" : "");
+  btn.setAttribute("aria-label", ch.name + (locked ? " bloqueado" : ""));
+  const cv = document.createElement("canvas");
+  cv.width = 104; cv.height = 96;
+  btn.appendChild(cv);
+  const fake = sim.makeEntity(i, 0, false, ch.name, 0, 0);
+  fake.ammo = ch.mag; fake.sinceShot = 9; fake.reloadT = 0; fake.muzzleT = 0;
+  menuCharAnims.push({ cv, ctx: cv.getContext("2d"), e: fake, idx: i, locked });
+  const info = document.createElement("div");
+  info.innerHTML = "<div class='name'>" + ch.name + "</div>" +
+    "<div class='weapon'>" + ch.weapon + " · 🔫" + ch.mag + "</div>" +
+    "<div class='desc'>" + ch.desc + "<br>❤️ " + ch.hp + " · 🏃 " + Math.round(ch.speed / 10) + "</div>" +
+    (locked ? "<div class='lock'>" + charLockText(ch, S.profile) + "</div>"
+            : "<div class='arena-tag'>🏟️ " + mapById(ch.arena).name + "</div>");
+  btn.appendChild(info);
+  btn.onclick = () => { if (!locked) onPick(i); };
+  return btn;
+}
+function mapCard(i, onPick) {
+  const m = MAPS[i];
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "card" + (i === S.selMap ? " selected" : "");
+  btn.setAttribute("aria-label", m.name);
+  const cv = document.createElement("canvas");
+  cv.width = 176; cv.height = 104;
+  btn.appendChild(cv);
+  menuMapAnims.push({ cv, ctx: cv.getContext("2d"), map: m, idx: i });
+  const owner = charById(m.charId);
+  const wonHere = (S.profile.winsByMap[m.id] || 0) >= 1;
+  const info = document.createElement("div");
+  info.innerHTML = "<div class='name'>" + m.name + "</div><div class='desc'>" + m.desc + "</div>" +
+    "<div class='arena-tag'>" + (wonHere ? "✅ Ganada · " : "🏆 Gana aquí para ") +
+    (wonHere ? owner.name : "desbloquear a " + owner.name) + "</div>";
+  btn.appendChild(info);
+  btn.onclick = () => onPick(i);
+  return btn;
+}
+function openPicker(kind) {
+  const picker = $("picker"), grid = $("picker-grid");
+  if (!picker || !grid) return;
+  $("picker-title").textContent = kind === "char" ? "Elige tu monigote" : "Elige escenario";
+  grid.innerHTML = "";
+  const animsBefore = { c: menuCharAnims.length, m: menuMapAnims.length };
+  const pick = (i) => {
+    if (kind === "char") S.selChar = i; else S.selMap = i;
+    closePicker();
+    refreshMenu();
+  };
+  const items = kind === "char" ? CHARACTERS : MAPS;
+  items.forEach((_, i) => grid.appendChild(kind === "char" ? charCard(i, pick) : mapCard(i, pick)));
+  picker.classList.remove("hidden");
+  picker.dataset.animsBefore = JSON.stringify(animsBefore);
+  drawMenuAnimations(performance.now() / 1000);
+}
+function closePicker() {
+  const picker = $("picker");
+  if (!picker) return;
+  picker.classList.add("hidden");
+  try {
+    const before = JSON.parse(picker.dataset.animsBefore || "{}");
+    if (typeof before.c === "number") menuCharAnims.length = before.c;
+    if (typeof before.m === "number") menuMapAnims.length = before.m;
+  } catch (e) { /* sin animaciones que limpiar */ }
+}
+
 function refreshMenu() {
   buildMenuPixels();
   const lvl = profileLevel(S.profile);
@@ -1316,55 +1387,25 @@ function refreshMenu() {
   if (!charUnlocked(CHARACTERS[S.selChar], S.profile)) S.selChar = 0;
 
   const charsEl = $("chars"), mapsEl = $("maps");
-  const charsScroll = charsEl.scrollLeft, mapsScroll = mapsEl.scrollLeft;
   charsEl.innerHTML = ""; mapsEl.innerHTML = "";
   menuCharAnims = []; menuMapAnims = []; menuLegendAnims = [];
-  let selCharCard = null, selMapCard = null;
 
-  CHARACTERS.forEach((ch, i) => {
-    const locked = !charUnlocked(ch, S.profile);
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "card" + (i === S.selChar ? " selected" : "") + (locked ? " locked" : "");
-    btn.setAttribute("aria-label", ch.name + (locked ? " bloqueado" : ""));
-    const cv = document.createElement("canvas");
-    cv.width = 104; cv.height = 96;
-    btn.appendChild(cv);
-    const fake = makeEntity(i, 0, false, ch.name, 0, 0);
-    fake.ammo = ch.mag; fake.sinceShot = 9; fake.reloadT = 0; fake.muzzleT = 0;
-    menuCharAnims.push({ cv, ctx: cv.getContext("2d"), e: fake, idx: i, locked });
-    const info = document.createElement("div");
-    info.innerHTML = "<div class='name'>" + ch.name + "</div>" +
-      "<div class='weapon'>" + ch.weapon + " · 🔫" + ch.mag + "</div>" +
-      "<div class='desc'>" + ch.desc + "<br>❤️ " + ch.hp + " · 🏃 " + Math.round(ch.speed / 10) + "</div>" +
-      (locked ? "<div class='lock'>" + charLockText(ch, S.profile) + "</div>"
-              : "<div class='arena-tag'>🏟️ " + mapById(ch.arena).name + "</div>");
-    btn.appendChild(info);
-    btn.onclick = () => { if (!locked) { S.selChar = i; refreshMenu(); } };
-    charsEl.appendChild(btn);
-    if (i === S.selChar) selCharCard = btn;
-  });
+  const charBtn = charCard(S.selChar, () => openPicker("char"));
+  charBtn.classList.add("sel-card");
+  const charHint = document.createElement("div");
+  charHint.className = "change-hint"; charHint.textContent = "Cambiar monigote ▸";
+  charBtn.appendChild(charHint);
+  charsEl.appendChild(charBtn);
 
-  MAPS.forEach((m, i) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "card" + (i === S.selMap ? " selected" : "");
-    btn.setAttribute("aria-label", m.name);
-    const cv = document.createElement("canvas");
-    cv.width = 176; cv.height = 104;
-    btn.appendChild(cv);
-    menuMapAnims.push({ cv, ctx: cv.getContext("2d"), map: m, idx: i });
-    const owner = charById(m.charId);
-    const wonHere = (S.profile.winsByMap[m.id] || 0) >= 1;
-    const info = document.createElement("div");
-    info.innerHTML = "<div class='name'>" + m.name + "</div><div class='desc'>" + m.desc + "</div>" +
-      "<div class='arena-tag'>" + (wonHere ? "✅ Ganada · " : "🏆 Gana aquí para ") +
-      (wonHere ? owner.name : "desbloquear a " + owner.name) + "</div>";
-    btn.appendChild(info);
-    btn.onclick = () => { S.selMap = i; refreshMenu(); };
-    mapsEl.appendChild(btn);
-    if (i === S.selMap) selMapCard = btn;
-  });
+  const mapBtn = mapCard(S.selMap, () => openPicker("map"));
+  mapBtn.classList.add("sel-card");
+  const mapHint = document.createElement("div");
+  mapHint.className = "change-hint"; mapHint.textContent = "Cambiar escenario ▸";
+  mapBtn.appendChild(mapHint);
+  mapsEl.appendChild(mapBtn);
+
+  const closeBtn = $("picker-close");
+  if (closeBtn) closeBtn.onclick = () => { closePicker(); drawMenuAnimations(performance.now() / 1000); };
 
   const legend = $("power-legend");
   if (legend) {
@@ -1390,11 +1431,6 @@ function refreshMenu() {
     b.onclick = () => { S.mode = b.dataset.mode; refreshMenu(); };
   });
 
-  charsEl.scrollLeft = charsScroll; mapsEl.scrollLeft = mapsScroll;
-  requestAnimationFrame(() => {
-    centerInCarousel(charsEl, selCharCard);
-    centerInCarousel(mapsEl, selMapCard);
-  });
   drawMenuAnimations(performance.now() / 1000);
 }
 

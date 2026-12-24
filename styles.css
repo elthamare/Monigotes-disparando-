@@ -407,3 +407,19 @@ body {
 @media (prefers-reduced-motion: reduce) {
   #btn-play { animation: none; }
 }
+
+/* v1.5.2: menú principal con solo el elegido; selector a pantalla completa. */
+#chars, #maps { overflow: visible; justify-content: center; }
+.sel-card { width: min(240px, 86vw); }
+#maps .sel-card { width: min(300px, 86vw); }
+.change-hint { margin-top: 6px; font-weight: bold; color: #ffd23f; font-size: 13px; }
+#picker { position: fixed; inset: 0; z-index: 30; overflow-y: auto; background: rgba(16,10,30,.97); padding: 14px; }
+.picker-head { display: flex; align-items: center; justify-content: space-between; max-width: 900px; margin: 0 auto 12px; }
+.picker-head h2 { color: #8be9c9; letter-spacing: 2px; text-transform: uppercase; font-size: 18px; margin: 0; }
+#picker-close { font: inherit; font-weight: bold; padding: 9px 16px; background: #574b8a; color: #f4ead5; border: 2px solid #8b7cc4; cursor: pointer; }
+#picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; max-width: 900px; margin: 0 auto; }
+#picker-grid .card { width: 100%; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .sel-card, #maps .sel-card { width: 100%; }
+  #picker-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+}
